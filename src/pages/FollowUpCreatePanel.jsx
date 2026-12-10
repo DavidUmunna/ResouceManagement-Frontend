@@ -5,7 +5,7 @@ import axios from "axios";
 import { sendFollowup, followupError } from "../services/followupService";
 import Button from "../components/Button";
 
-const API = () => `${process.env.REACT_APP_API_URL}/api`;
+const API = () => `${process.env.REACT_APP_API_URL}/api/v2`;
 const fmt = (d) => (d ? new Date(d).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "");
 
 /**

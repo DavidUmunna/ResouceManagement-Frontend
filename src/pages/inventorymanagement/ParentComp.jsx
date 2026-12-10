@@ -4,7 +4,9 @@ import InventoryManagement from './Inventorymanagement';
 import RecentActivity from './recentactivity';
 
 const ParentComponent = () => {
-  const [refreshActivities, setRefreshActivities] = useState(false);
+  // A counter, not a true/false toggle: two quick changes would flip a
+  // toggle back to its old value and the activity log would not refresh.
+  const [refreshActivities, setRefreshActivities] = useState(0);
   const [loading,setloading]=useState(false)
 
     if (loading){
@@ -21,14 +23,13 @@ const ParentComponent = () => {
         
 
           <InventoryManagement 
-            onInventoryChange={() => setRefreshActivities(prev => !prev)} 
+            onInventoryChange={() => setRefreshActivities(prev => prev + 1)} 
             setloading={setloading}
             loading={loading}
             />
         
           <RecentActivity 
             refreshFlag={refreshActivities}
-            onRefreshComplete={() => setRefreshActivities(false)}
             className="lg:w-1/3 "
           />
       </div>

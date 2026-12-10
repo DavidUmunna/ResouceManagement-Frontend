@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { stageLabel } from '../../../constants/leave';
 
 export default function ActionModal({ request, action, onConfirm, onClose, loading }) {
   const [comment, setComment] = useState('');
@@ -7,14 +8,25 @@ export default function ActionModal({ request, action, onConfirm, onClose, loadi
 
   const isApprove = action === 'approve';
   const title = isApprove ? 'Approve Request' : 'Reject Request';
+  const step = stageLabel(request);
+  const finalStep = (request.stage || 'HR') === 'HR';
   const btnClass = isApprove
     ? 'bg-green-600 hover:bg-green-700'
     : 'bg-red-600 hover:bg-red-700';
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
-      <div className="bg-white rounded-xl shadow-xl w-full max-w-md mx-4 p-6 space-y-4">
-        <h3 className="text-lg font-semibold text-gray-800">{title}</h3>
+      <div role="dialog" aria-label={title} className="bg-white rounded-xl shadow-xl w-full max-w-md mx-4 p-6 space-y-4">
+        <div>
+          <h3 className="text-lg font-semibold text-gray-800">{title}</h3>
+          {step && <p className="text-xs text-gray-500">Step: {step}</p>}
+        </div>
+
+        {request.shortNotice && (
+          <p role="status" className="rounded-lg bg-amber-50 border border-amber-200 p-2 text-xs text-amber-800">
+            Short notice: applied less than 2 weeks before the leave starts.
+          </p>
+        )}
 
         <div className="text-sm text-gray-600 space-y-1 bg-gray-50 rounded-lg p-3">
           <p><span className="font-medium">Employee:</span> {request.user?.name || request.user?.username || '—'}</p>
@@ -23,9 +35,17 @@ export default function ActionModal({ request, action, onConfirm, onClose, loadi
           <p><span className="font-medium">Reason:</span> {request.reason}</p>
         </div>
 
+        {isApprove && (
+          <p className="text-xs text-gray-500">
+            {finalStep
+              ? 'This is the final step: the days come off the employee’s balance.'
+              : 'The form then goes to the next approver.'}
+          </p>
+        )}
+
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">
-            Admin Comment {!isApprove && <span className="text-red-500">*</span>}
+            Comment {!isApprove && <span className="text-red-500">*</span>}
           </label>
           <textarea
             rows={3}

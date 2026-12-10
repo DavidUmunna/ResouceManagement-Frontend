@@ -90,7 +90,7 @@ const Orderexport=({setopenmodal,setLoading})=>{
             const token = localStorage.getItem('sessionId');
 
             const response = await axios.post(
-                `${API_URL}/orders/export`,
+                `${API_URL}/v2/orders/export`,
                 {
                     ...formData,
                     startDate: formData.startDate.toISOString(),

@@ -26,7 +26,7 @@ const RequestBarChart = ({DepartmentalAccess=[],GeneralAccess=[]}) => {
           params.staffId=user.userId
         }
 
-        const response = await axios.get(`${API_URL}/orders/analytics/purchase-orders`, {
+        const response = await axios.get(`${API_URL}/v2/orders/analytics/purchase-orders`, {
         params,
         withCredentials:true
         });

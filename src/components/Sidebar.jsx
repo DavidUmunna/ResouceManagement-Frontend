@@ -31,6 +31,7 @@ const NAV_GROUPS = [
       { name: 'My Leave',              to: '/admin/leave',                icon: CalendarDays },
       { name: 'Leave Admin',           to: '/admin/leave-admin',          icon: ShieldCheck,    visibleTo: R['leave-admin'] },
       { name: 'Leave Summary',         to: '/admin/leave-summary',        icon: BarChart2,      visibleTo: R['leave-summary'] },
+      { name: 'Performance',           to: '/admin/performance',          icon: TrendingUp,     visibleTo: R['performance'] },
     ],
   },
   {

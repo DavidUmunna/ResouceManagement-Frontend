@@ -38,7 +38,9 @@ const STATUS_STYLES = {
   'On-Site': 'bg-green-100 text-green-700',
 };
 
-const WORK_STATUSES = ['Available', 'Busy', 'On Leave', 'Remote', 'On-Site'];
+// Must match the backend's users.WorkStatus enum; anything else is refused on save.
+// On-Leave is also set and cleared automatically from approved leave dates.
+const WORK_STATUSES = ['On-Site', 'Remote', 'On-Leave'];
 const PAGE_SIZE     = 20;
 
 const EMPTY_FILTERS = { search: '', department: '', role: '' };

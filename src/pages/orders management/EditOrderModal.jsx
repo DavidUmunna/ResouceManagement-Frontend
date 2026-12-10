@@ -77,7 +77,7 @@ const EditOrderModal=({Order, Onclose,setOrders,setEditingModalId})=>{
     const API_URL = `${process.env.REACT_APP_API_URL}/api`;
 
     const updateResponse = await axios.put(
-      `${API_URL}/orders/existingorder/${Order._id}`,
+      `${API_URL}/v2/orders/existingorder/${Order._id}`,
       formdata,
       { withCredentials: true }
     );

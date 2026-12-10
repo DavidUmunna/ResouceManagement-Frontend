@@ -3,7 +3,7 @@ import axios from "axios";
 import { isProd } from "../components/env";
 
 const API_URL = `${process.env.REACT_APP_API_URL}/api`; //  backend URL
-const orders="orders"
+const orders="v2/orders"
 
 
 

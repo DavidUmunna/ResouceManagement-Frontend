@@ -16,8 +16,9 @@ import EntitlementEditor from './EntitlementEditor';
 import InfoModal from '../../../components/InfoModal';
 import { DeleteConfirmationModal } from '../../../components/DeleteConfirmationModal';
 import { fetch_RBAC_leave } from '../../../services/rbac_service';
+import { LEAVE_TYPES, stageLabel } from '../../../constants/leave';
+import LeaveFormView from '../LeaveFormView';
 
-const LEAVE_TYPES = ['Annual', 'Sick', 'Maternity', 'Paternity', 'Emergency', 'Unpaid'];
 const STATUSES    = ['Pending', 'Approved', 'Rejected', 'Cancelled'];
 
 const ADMIN_INSTRUCTIONS = [
@@ -25,16 +26,19 @@ const ADMIN_INSTRUCTIONS = [
     heading: 'All Requests',
     items: [
       'Use the search bar to filter by employee name, leave type, status, or date range, then click "Search".',
-      'Click "Approve" or "Reject" on any Pending request — you will be prompted to add an optional comment before confirming.',
+      'Each request follows form LF 01: Supervisor → Head of Department → Managing Director → HR. The "Step" column shows whose signature it is waiting for.',
+      'Those approvers sign from their own "To Approve" tab on the Leave page. As an admin you can sign any step on their behalf (recorded as "on behalf") — for example when a department has no head set.',
+      'Approve moves the request to the next step; only the HR step takes the days off the balance. Reject (with a reason) ends the request at any step.',
+      'Click "View form" to see or print the whole form with every signature.',
       'Approved requests can be cancelled by clicking the "Cancel" button on that row.',
     ],
   },
   {
     heading: 'Entitlements',
     items: [
-      'Set the organisation-wide default leave policy (e.g. 21 days Annual, 10 days Sick) under "Organisation Leave Policy" and click "Save Policy".',
-      'To override entitlements for a specific employee, select them from the dropdown and edit each leave type individually, then click "Save All Changes".',
-      'Per-employee overrides take precedence over the organisation-wide policy.',
+      'Annual leave depends on the staff category: Manager and Assistant Manager 20 working days, Senior 15, Junior 10. Casual (3), Exam (5), Compassionate (5) and Maternity (60) are the same for everyone. Change these under "Organisation Leave Policy" and click "Save Policy".',
+      'Select an employee to set their leave category. Without one they cannot request annual leave.',
+      'To adjust one employee, edit the value and click "Save Changes". It is marked "Custom" and stays until you click "Reset".',
     ],
   },
 ];
@@ -68,6 +72,7 @@ export default function AdminLeavePanel() {
   const [users, setUsers] = useState([]);
   const [showInfo, setShowInfo] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [viewing, setViewing] = useState(null);
   const [adminRoles, setAdminRoles] = useState(null);
 
   // RBAC is the source of truth for who may administer leave
@@ -78,6 +83,10 @@ export default function AdminLeavePanel() {
     };
     loadRoles();
   }, []);
+
+  // Nobody approves their own leave (the server refuses it too), so hide the buttons on it
+  const myId = user?.userId || user?._id;
+  const isOwnRequest = (r) => Boolean(myId) && String(r.user?._id || r.user) === String(myId);
 
   const rolesLoaded = Array.isArray(adminRoles);
   const isAdmin = rolesLoaded && adminRoles.includes(user?.role);
@@ -126,8 +135,13 @@ export default function AdminLeavePanel() {
     setActionLoading(true);
     try {
       if (modal.action === 'approve') {
-        await approveLeaveRequest(id, comment);
-        toast.success('Request approved');
+        const res = await approveLeaveRequest(id, comment);
+        const updated = res?.data;
+        toast.success(
+          !updated || updated.status === 'Approved'
+            ? 'Request approved'
+            : `Approved — sent on to ${stageLabel(updated) || 'the next approver'}`
+        );
       } else {
         await rejectLeaveRequest(id, comment);
         toast.success('Request rejected');
@@ -364,7 +378,7 @@ export default function AdminLeavePanel() {
                 <table className="min-w-full text-sm">
                   <thead className="bg-gray-50 text-xs uppercase text-gray-500 tracking-wide">
                     <tr>
-                      {['Employee', 'Type', 'Start', 'End', 'Days', 'Reason', 'Status', 'Submitted', 'Actions'].map((h) => (
+                      {['Employee', 'Type', 'Start', 'End', 'Days', 'Reason', 'Status', 'Step', 'Submitted', 'Actions'].map((h) => (
                         <th key={h} className="px-4 py-3 text-left font-medium">{h}</th>
                       ))}
                     </tr>
@@ -385,9 +399,26 @@ export default function AdminLeavePanel() {
                             {r.status}
                           </span>
                         </td>
+                        <td className="px-4 py-3 text-gray-600 whitespace-nowrap text-xs">
+                          {stageLabel(r) || '—'}
+                          {r.shortNotice && r.status === 'Pending' && (
+                            <span className="block text-amber-700 font-semibold">Short notice</span>
+                          )}
+                        </td>
                         <td className="px-4 py-3 text-gray-500 whitespace-nowrap">{fmt(r.createdAt)}</td>
                         <td className="px-4 py-3">
-                          {r.status === 'Pending' && (
+                          <button
+                            onClick={() => setViewing(r)}
+                            className="text-xs text-blue-600 hover:text-blue-800 font-medium mb-1"
+                          >
+                            View form
+                          </button>
+                          {r.status === 'Pending' && isOwnRequest(r) && (
+                            <span className="block text-xs text-gray-400 italic">
+                              Your request — someone else must approve it
+                            </span>
+                          )}
+                          {r.status === 'Pending' && !isOwnRequest(r) && (
                             <div className="flex gap-2">
                               <button
                                 onClick={() => setModal({ request: r, action: 'approve' })}
@@ -451,6 +482,8 @@ export default function AdminLeavePanel() {
           loading={actionLoading}
         />
       )}
+
+      {viewing && <LeaveFormView request={viewing} onClose={() => setViewing(null)} />}
 
       {deleteTarget && (
         <DeleteConfirmationModal

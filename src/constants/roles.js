@@ -24,6 +24,7 @@ export const ROUTE_ROLES = {
   'leave-admin':       ['admin', 'global_admin', 'human_resources'],
   'leave-summary':     ['Director', 'global_admin'],
   'po-analytics':      [ 'global_admin', 'procurement_officer', 'Financial_manager', 'Director', 'Accountant', 'internal_auditor'],
+  'performance':       ['admin', 'global_admin', 'human_resources'],
   // Routes with no entry are visible to every authenticated user
 };
 

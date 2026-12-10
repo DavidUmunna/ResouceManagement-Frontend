@@ -1,6 +1,6 @@
 import axios from "axios";
 
-const API = () => `${process.env.REACT_APP_API_URL}/api`;
+const API = () => `${process.env.REACT_APP_API_URL}/api/v2`;
 const cfg = { withCredentials: true, headers: { "ngrok-skip-browser-warning": "true" } };
 
 // Follow-ups the current user SENT (requester dashboard card).

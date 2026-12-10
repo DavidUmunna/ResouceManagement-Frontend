@@ -89,7 +89,7 @@ const OrdersDashboard = ({setAuth}) => {
         
         const API_URL = `${process.env.REACT_APP_API_URL}/api`;
         if (GENERAL_ACCESS_ORDERS.includes(user?.role)) {
-          const res = await axios.get(`${API_URL}/orders`, {
+          const res = await axios.get(`${API_URL}/v2/orders`, {
               params: {
                 role:user?.role,
                 mine: mineFlag ? "true" : undefined,
@@ -115,7 +115,7 @@ const OrdersDashboard = ({setAuth}) => {
             if (!user?.Department) return;
 
             const API_URL = `${process.env.REACT_APP_API_URL}/api`;
-            const department_response = await axios.get(`${API_URL}/orders/department`, {
+            const department_response = await axios.get(`${API_URL}/v2/orders/department`, {
               params: {
                 Department: user.Department,
                 page,
@@ -137,7 +137,7 @@ const OrdersDashboard = ({setAuth}) => {
         }else if(APPROVALS_LIST.includes(user?.Department)){
 
             const API_URL = `${process.env.REACT_APP_API_URL}/api`;
-            const accounts_response = await axios.get(`${API_URL}/orders/accounts`, {
+            const accounts_response = await axios.get(`${API_URL}/v2/orders/accounts`, {
               params: {
                 
                 page,

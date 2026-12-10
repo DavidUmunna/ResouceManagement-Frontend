@@ -35,6 +35,7 @@ const AssetsManagement     = React.lazy(() => import("./pages/AssetManagement/As
 const ScheduleManager      = React.lazy(() => import("./pages/SchedulingComponents/ScheduleManager"));
 const DraftSchedules       = React.lazy(() => import("./pages/SchedulingComponents/ScheduleManager/DraftSchedules"));
 const FeedbackPage         = React.lazy(() => import("./pages/Feedback"));
+const PerformanceDashboard = React.lazy(() => import("./pages/Performance"));
 
 function LoadingFallback() {
   return (
@@ -145,6 +146,7 @@ export default function ProtectedLayout({ isauthenticated, setisauthenticated })
           <Route path="skip-tracking"        element={<Guard route="skipstracking"><SkipTrackingModule /></Guard>} />
           <Route path="skip-insights"        element={<Guard route="skipstracking"><div className="max-w-full mx-auto px-2 sm:px-6 py-6 mb-20 pt-6"><SkipInsightsPage /></div></Guard>} />
           <Route path="monitoring"           element={<Guard route="monitoring"><Monitoring /></Guard>} />
+          <Route path="performance"          element={<Guard route="performance"><PerformanceDashboard /></Guard>} />
 
           <Route path="*" element={<Navigate to="/admin/dashboard" replace />} />
 

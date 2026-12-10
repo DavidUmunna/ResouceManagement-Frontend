@@ -17,7 +17,7 @@ const label = (o) => o?.Title || o?.orderNumber || "a request";
 async function applyDecision(orderId, decision, adminName) {
   const status = decision === "approve" ? "Approved" : "Rejected";
   await updateOrderStatus(orderId, status);
-  await axios.put(`${API()}/orders/${orderId}/${decision}`, { adminName, comment: "", orderId }, { withCredentials: true });
+  await axios.put(`${API()}/v2/orders/${orderId}/${decision}`, { adminName, comment: "", orderId }, { withCredentials: true });
 }
 
 export default function FollowUpPanels() {

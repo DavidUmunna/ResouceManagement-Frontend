@@ -39,9 +39,9 @@ describe("submitPurchaseOrder", () => {
     expect(res).toEqual({ status: "created", order: { _id: "o1", orderNumber: "PO-1" }, replayed: false });
     expect(stages).toEqual(["checking", "uploading", "creating"]);
     const [pre, upload, create] = axios.post.mock.calls;
-    expect(urlOf(pre)).toMatch(/\/api\/orders\/precheck$/);
+    expect(urlOf(pre)).toMatch(/\/api\/v2\/orders\/precheck$/);
     expect(urlOf(upload)).toMatch(/\/api\/fileupload\/create$/);
-    expect(urlOf(create)).toMatch(/\/api\/orders$/);
+    expect(urlOf(create)).toMatch(/\/api\/v2\/orders$/);
     expect(keyOf(pre)).toBe(KEY);
     expect(keyOf(create)).toBe(KEY);
     expect(create[1]).toMatchObject({ ...ORDER, fileRefs: "file-1" });
@@ -135,7 +135,7 @@ describe("submitPurchaseOrder", () => {
     ).rejects.toBe(netErr);
 
     const release = axios.post.mock.calls[2];
-    expect(urlOf(release)).toMatch(/\/api\/orders\/precheck\/release$/);
+    expect(urlOf(release)).toMatch(/\/api\/v2\/orders\/precheck\/release$/);
     expect(keyOf(release)).toBe(KEY);
   });
 

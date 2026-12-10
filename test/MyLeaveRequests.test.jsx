@@ -43,6 +43,34 @@ const REQUESTS = [
 
 afterEach(cleanup);
 
+describe('MyLeaveRequests — approval step (LF 01)', () => {
+  it('shows which approver a pending request is waiting for, and a dash once decided', () => {
+    const requests = [
+      { ...REQUESTS[0], _id: 'a', stage: 'MD', shortNotice: true },
+      { ...REQUESTS[1], _id: 'b', stage: null },
+    ];
+    render(<MyLeaveRequests requests={requests} loading={false} onCancel={jest.fn()} />);
+    expect(screen.getByText('Managing Director')).toBeInTheDocument();
+    expect(screen.getByText('Short notice')).toBeInTheDocument();
+  });
+
+  it('treats an old pending request with no step as waiting for HR', () => {
+    render(<MyLeaveRequests requests={[REQUESTS[0]]} loading={false} onCancel={jest.fn()} />);
+    expect(screen.getByText('Human Resources')).toBeInTheDocument();
+  });
+
+  it('offers "View form" only when the page can show it', () => {
+    const onView = jest.fn();
+    const { unmount } = render(<MyLeaveRequests requests={[REQUESTS[1]]} loading={false} onCancel={jest.fn()} />);
+    expect(screen.queryByRole('button', { name: /view form/i })).not.toBeInTheDocument();
+    unmount();
+
+    render(<MyLeaveRequests requests={[REQUESTS[1]]} loading={false} onCancel={jest.fn()} onView={onView} />);
+    fireEvent.click(screen.getByRole('button', { name: /view form/i }));
+    expect(onView).toHaveBeenCalledWith(REQUESTS[1]);
+  });
+});
+
 describe('MyLeaveRequests', () => {
   it('renders 3 loading skeletons when loading', () => {
     const { container } = render(

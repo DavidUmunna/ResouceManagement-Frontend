@@ -21,7 +21,8 @@ function AppLayout({ isLoading = false }) {
       }
       
       {/* Animated content area */}
-      <main className="flex-1 relative">
+      {/* md:pb-10 = the fixed footer's height (h-10), so the end of every page stays visible */}
+      <main className="flex-1 relative md:pb-10">
         <motion.div
           key={location.pathname}
           initial={{ opacity: 0, y: 20 }}
@@ -36,7 +37,8 @@ function AppLayout({ isLoading = false }) {
           <Outlet />
         </motion.div>
       </main>
-       {!isLoading && <Footer />}
+      {/* Always rendered: hiding it while the page loads made it jump in and out */}
+      <Footer />
     </div>
   );
 }

@@ -27,7 +27,7 @@ const UnresolvedOrdersList = () => {
       setIsLoading(true)
       const userId=user.userId
       const API_URL = `${process.env.REACT_APP_API_URL}/api`
-      const response=await axios.get(`${API_URL}/orders/unresolvedorders`,{params:{
+      const response=await axios.get(`${API_URL}/v2/orders/unresolvedorders`,{params:{
         date:formdata.date,page,limit,userId
       },withCredentials:true})
 
@@ -58,7 +58,7 @@ const UnresolvedOrdersList = () => {
   const ApproveOrders=async(data,orderId)=>{
     try{
       const API_URL = `${process.env.REACT_APP_API_URL}/api`
-      await axios.put(`${API_URL}/orders/${orderId}/approve`,data,{withCredentials:true})
+      await axios.put(`${API_URL}/v2/orders/${orderId}/approve`,data,{withCredentials:true})
           
       getOrders()
 

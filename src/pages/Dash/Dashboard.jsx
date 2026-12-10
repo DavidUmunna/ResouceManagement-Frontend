@@ -49,19 +49,19 @@ export const Dashboard = ({ setLayoutLoading }) => {
                 const { GENERAL_ACCESS = [], DEPARTMENTAL_ACCESS = [] } = rbacData;
                 if (GENERAL_ACCESS.includes(user?.role)) {
                     const API_URL = `${process.env.REACT_APP_API_URL}/api`;
-                    const userReq = await axios.get(`${API_URL}/orders/monthlyrequests`, { withCredentials: true });
+                    const userReq = await axios.get(`${API_URL}/v2/orders/monthlyrequests`, { withCredentials: true });
                     response = userReq.data.data;
                 } else if (DEPARTMENTAL_ACCESS.includes(user?.role)) {
                     if (!user?.Department) return;
                     const API_URL = `${process.env.REACT_APP_API_URL}/api`;
-                    const userReq = await axios.get(`${API_URL}/orders/monthlyrequests`, {
+                    const userReq = await axios.get(`${API_URL}/v2/orders/monthlyrequests`, {
                         params: { Department: user.Department },
                         withCredentials: true,
                     });
                     response = userReq.data.data;
                 } else {
                     const API_URL = `${process.env.REACT_APP_API_URL}/api`;
-                    const userReq = await axios.get(`${API_URL}/orders/StaffRequests`, {
+                    const userReq = await axios.get(`${API_URL}/v2/orders/StaffRequests`, {
                         params: { userId: user.userId },
                     });
                     response = userReq.data.data;

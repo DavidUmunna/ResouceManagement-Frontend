@@ -40,6 +40,38 @@ export const getLeaveRequests = async (params = {}) => {
   }
 };
 
+// Requests waiting for the current user's signature (supervisor, HOD, MD or HR step)
+export const getAwaitingApproval = async () => {
+  try {
+    const res = await axios.get(`${BASE}/requests?scope=awaiting&limit=100`, cfg);
+    return res.data;
+  } catch (err) {
+    capture('Error fetching requests awaiting approval', err);
+    throw err;
+  }
+};
+
+export const getLeaveRequest = async (id) => {
+  try {
+    const res = await axios.get(`${BASE}/requests/${id}`, cfg);
+    return res.data;
+  } catch (err) {
+    capture('Error fetching leave request', err);
+    throw err;
+  }
+};
+
+// Names for the supervisor / reliever pickers on the form
+export const getColleagues = async () => {
+  try {
+    const res = await axios.get(`${BASE}/colleagues`, cfg);
+    return res.data;
+  } catch (err) {
+    capture('Error fetching colleagues', err);
+    throw err;
+  }
+};
+
 export const approveLeaveRequest = async (id, adminComment = '') => {
   try {
     const res = await axios.put(`${BASE}/requests/${id}/approve`, { adminComment }, cfg);
@@ -106,6 +138,50 @@ export const updateEntitlement = async (userId, leaveType, entitlement) => {
     return res.data;
   } catch (err) {
     capture('Error updating entitlement', err);
+    throw err;
+  }
+};
+
+// Drops an admin override so the type goes back to the user's category/policy value
+export const resetEntitlement = async (userId, leaveType) => {
+  try {
+    const res = await axios.put(`${BASE}/balance/${userId}`, { leaveType, reset: true }, cfg);
+    return res.data;
+  } catch (err) {
+    capture('Error resetting entitlement', err);
+    throw err;
+  }
+};
+
+// HR: "accrued days from previous leave year"
+export const setCarriedOver = async (userId, leaveType, carriedOver) => {
+  try {
+    const res = await axios.put(`${BASE}/balance/${userId}`, { leaveType, carriedOver }, cfg);
+    return res.data;
+  } catch (err) {
+    capture('Error setting carried-over days', err);
+    throw err;
+  }
+};
+
+// HR: staff ID, date of joining, position (printed on form LF 01)
+export const updateEmployeeDetails = async (userId, details) => {
+  try {
+    const res = await axios.put(`${BASE}/employee/${userId}`, details, cfg);
+    return res.data;
+  } catch (err) {
+    capture('Error updating employee details', err);
+    throw err;
+  }
+};
+
+// category: 'MANAGER' | 'ASSISTANT_MANAGER' | 'SENIOR' | 'JUNIOR' | null (clear)
+export const setLeaveCategory = async (userId, category) => {
+  try {
+    const res = await axios.put(`${BASE}/category/${userId}`, { category }, cfg);
+    return res.data;
+  } catch (err) {
+    capture('Error setting leave category', err);
     throw err;
   }
 };

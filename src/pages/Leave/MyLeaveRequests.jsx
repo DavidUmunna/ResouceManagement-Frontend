@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import Pagination from '../../components/Pagination';
+import { stageLabel } from '../../constants/leave';
 
 const PAGE_SIZE = 10;
 
@@ -14,7 +15,7 @@ function fmt(dateStr) {
   return new Date(dateStr).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
 }
 
-export default function MyLeaveRequests({ requests, loading, onCancel }) {
+export default function MyLeaveRequests({ requests, loading, onCancel, onView }) {
   const [page, setPage] = useState(1);
 
   if (loading) {
@@ -44,7 +45,7 @@ export default function MyLeaveRequests({ requests, loading, onCancel }) {
         <table className="min-w-full text-sm">
           <thead className="bg-gray-50 text-xs uppercase text-gray-500 tracking-wide">
             <tr>
-              {['Type', 'Start', 'End', 'Days', 'Status', 'Admin Comment', ''].map((h) => (
+              {['Type', 'Start', 'End', 'Days', 'Status', 'Waiting for', 'Comment', ''].map((h) => (
                 <th key={h} className="px-4 py-3 text-left font-medium">{h}</th>
               ))}
             </tr>
@@ -61,8 +62,24 @@ export default function MyLeaveRequests({ requests, loading, onCancel }) {
                     {r.status}
                   </span>
                 </td>
+                <td className="px-4 py-3 text-gray-600 whitespace-nowrap">
+                  {stageLabel(r) || '—'}
+                  {r.shortNotice && r.status === 'Pending' && (
+                    <span className="ml-2 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-semibold">
+                      Short notice
+                    </span>
+                  )}
+                </td>
                 <td className="px-4 py-3 text-gray-500 max-w-xs truncate">{r.adminComment || '—'}</td>
-                <td className="px-4 py-3">
+                <td className="px-4 py-3 whitespace-nowrap space-x-3">
+                  {onView && (
+                    <button
+                      onClick={() => onView(r)}
+                      className="text-xs text-blue-600 hover:text-blue-800 font-medium transition"
+                    >
+                      View form
+                    </button>
+                  )}
                   {r.status === 'Pending' && (
                     <button
                       onClick={() => onCancel(r._id)}

@@ -8,6 +8,13 @@ import {
   getMyBalance,
   getUserBalance,
   updateEntitlement,
+  resetEntitlement,
+  setLeaveCategory,
+  getAwaitingApproval,
+  getLeaveRequest,
+  getColleagues,
+  setCarriedOver,
+  updateEmployeeDetails,
 } from '../src/services/leaveService';
 
 jest.mock('@sentry/react', () => ({
@@ -180,6 +187,107 @@ describe('leaveService', () => {
     it('throws on forbidden error', async () => {
       axios.put.mockRejectedValue(new Error('FORBIDDEN'));
       await expect(updateEntitlement('user-1', 'Annual', 25)).rejects.toThrow('FORBIDDEN');
+    });
+  });
+
+  describe('resetEntitlement', () => {
+    it('puts { leaveType, reset: true } to /balance/:userId with the session cookie', async () => {
+      axios.put.mockResolvedValue({ data: { success: true, data: MOCK_BALANCE } });
+      await resetEntitlement('user-1', 'Annual');
+      expect(axios.put).toHaveBeenCalledWith(
+        `${BASE}/balance/user-1`,
+        { leaveType: 'Annual', reset: true },
+        expect.objectContaining({ withCredentials: true })
+      );
+    });
+  });
+
+  describe('setLeaveCategory', () => {
+    it('puts the category to /category/:userId with the session cookie', async () => {
+      axios.put.mockResolvedValue({ data: { success: true, data: { user: {}, balance: MOCK_BALANCE } } });
+      const result = await setLeaveCategory('user-1', 'SENIOR');
+      expect(axios.put).toHaveBeenCalledWith(
+        `${BASE}/category/user-1`,
+        { category: 'SENIOR' },
+        expect.objectContaining({ withCredentials: true })
+      );
+      expect(result.data.balance).toEqual(MOCK_BALANCE);
+    });
+
+    it('sends null to clear the category', async () => {
+      axios.put.mockResolvedValue({ data: { success: true, data: {} } });
+      await setLeaveCategory('user-1', null);
+      expect(axios.put).toHaveBeenCalledWith(`${BASE}/category/user-1`, { category: null }, expect.anything());
+    });
+
+    it('rethrows errors', async () => {
+      axios.put.mockRejectedValue(new Error('FORBIDDEN'));
+      await expect(setLeaveCategory('user-1', 'SENIOR')).rejects.toThrow('FORBIDDEN');
+    });
+  });
+
+  // ── Form LF 01 ──────────────────────────────────────────────────────────────
+  describe('getAwaitingApproval', () => {
+    it('asks for the requests waiting for me, with the session cookie', async () => {
+      axios.get.mockResolvedValue({ data: { success: true, data: [MOCK_REQUEST] } });
+      const result = await getAwaitingApproval();
+      expect(axios.get).toHaveBeenCalledWith(
+        `${BASE}/requests?scope=awaiting&limit=100`,
+        expect.objectContaining({ withCredentials: true })
+      );
+      expect(result.data).toEqual([MOCK_REQUEST]);
+    });
+  });
+
+  describe('getLeaveRequest', () => {
+    it('gets one request by id', async () => {
+      axios.get.mockResolvedValue({ data: { success: true, data: MOCK_REQUEST } });
+      await getLeaveRequest('req-1');
+      expect(axios.get).toHaveBeenCalledWith(`${BASE}/requests/req-1`, expect.objectContaining({ withCredentials: true }));
+    });
+  });
+
+  describe('getColleagues', () => {
+    it('gets the supervisor / reliever choices', async () => {
+      axios.get.mockResolvedValue({ data: { success: true, data: [{ _id: 'u2', name: 'Bayo' }] } });
+      const result = await getColleagues();
+      expect(axios.get).toHaveBeenCalledWith(`${BASE}/colleagues`, expect.objectContaining({ withCredentials: true }));
+      expect(result.data[0].name).toBe('Bayo');
+    });
+
+    it('rethrows errors', async () => {
+      axios.get.mockRejectedValue(new Error('Network'));
+      await expect(getColleagues()).rejects.toThrow('Network');
+    });
+  });
+
+  describe('setCarriedOver', () => {
+    it('puts { leaveType, carriedOver } to /balance/:userId', async () => {
+      axios.put.mockResolvedValue({ data: { success: true } });
+      await setCarriedOver('user-1', 'Annual', 3);
+      expect(axios.put).toHaveBeenCalledWith(
+        `${BASE}/balance/user-1`,
+        { leaveType: 'Annual', carriedOver: 3 },
+        expect.objectContaining({ withCredentials: true })
+      );
+    });
+  });
+
+  describe('updateEmployeeDetails', () => {
+    it('puts the details to /employee/:userId', async () => {
+      axios.put.mockResolvedValue({ data: { success: true } });
+      const details = { employeeId: 'HAL-1', position: 'Analyst', joiningDate: '2021-03-01' };
+      await updateEmployeeDetails('user-1', details);
+      expect(axios.put).toHaveBeenCalledWith(
+        `${BASE}/employee/user-1`,
+        details,
+        expect.objectContaining({ withCredentials: true })
+      );
+    });
+
+    it('rethrows errors', async () => {
+      axios.put.mockRejectedValue(new Error('FORBIDDEN'));
+      await expect(updateEmployeeDetails('user-1', {})).rejects.toThrow('FORBIDDEN');
     });
   });
 });

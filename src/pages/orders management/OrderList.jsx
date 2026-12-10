@@ -258,7 +258,7 @@ const OrderList = ({orders,setOrders, selectedOrderId,setSelectedOrderId ,error,
     try{
       const API_URL = `${process.env.REACT_APP_API_URL}/api`
 
-      await axios.put(`${API_URL}/orders/${orderId}/${endpoint}`, data, { withCredentials: true });
+      await axios.put(`${API_URL}/v2/orders/${orderId}/${endpoint}`, data, { withCredentials: true });
     }catch(error){
       
       if(isProd)Sentry.captureException(error)

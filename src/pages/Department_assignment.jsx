@@ -49,14 +49,18 @@ const DepartmentManagement = ({ setAuth }) => {
     type: '', // 'addDept', 'editDept', 'addUser', 'assignTask', 'stats', 'deleteDept'
     data: null 
   });
-  const [formData, setFormData] = useState({ 
-    name: '', 
-    headOfDepartment: '', 
-    taskTitle: '', 
-    taskDescription: '', 
+  const [formData, setFormData] = useState({
+    name: '',
+    headOfDepartment: '',
+    taskTitle: '',
+    taskDescription: '',
     assignedTo: '',
-    dueDate: ''
+    dueDate: '',
+    taskSize: 'M',
+    taskPriority: 'Normal',
+    cycle: '',
   });
+  const [reviewModal, setReviewModal] = useState(null); // { task }
   const rbac_=async()=>{
     try{
       const response=await fetch_RBAC_department()
@@ -82,7 +86,7 @@ const DepartmentManagement = ({ setAuth }) => {
         const [deptRes, usersRes, tasksRes, statsRes] = await Promise.allSettled([
           axios.get(`${API_URL}/department`, { withCredentials:true }),
           get_all_users().then(r => r.data),
-          axios.get(`${API_URL}/tasks`, {withCredentials:true }),
+          axios.get(`${API_URL}/v2/tasks`, {withCredentials:true }),
           axios.get(`${API_URL}/department/stats`, { withCredentials:true })
         ]);
        
@@ -173,7 +177,7 @@ const handleActionError = (err, fallback, setter) => {
     try{
       const API_URL = `${process.env.REACT_APP_API_URL}/api`
       setTasks(prevTasks => prevTasks.filter(t => t._id !== taskId));
-      await axios.delete(`${API_URL}/tasks/${taskId}`, { withCredentials: true });
+      await axios.delete(`${API_URL}/v2/tasks/${taskId}`, { withCredentials: true });
       fetchStats();
     }catch(error){
       if (taskToRestore) setTasks(prevTasks => [...prevTasks, taskToRestore]);
@@ -185,12 +189,15 @@ const handleActionError = (err, fallback, setter) => {
   const closeModal = () => {
     setModal({ show: false, type: '', data: null });
     setFormData({
-      name: '', 
-      headOfDepartment: '', 
-      taskTitle: '', 
-      taskDescription: '', 
+      name: '',
+      headOfDepartment: '',
+      taskTitle: '',
+      taskDescription: '',
       assignedTo: '',
-      dueDate: ''
+      dueDate: '',
+      taskSize: 'M',
+      taskPriority: 'Normal',
+      cycle: '',
     });
     setSelectedUserId('');
     setActionError('');
@@ -237,14 +244,38 @@ const handleActionError = (err, fallback, setter) => {
           
         
           
-        case 'assignTask':
-          modalData = { 
+        case 'assignTask': {
+          // Only open cycles that cover this department can take new tasks
+          // (a cycle with no departments listed covers all of them).
+          let cycles = [];
+          try {
+            const res = await axios.get(
+              `${process.env.REACT_APP_API_URL}/api/v2/performance/cycles`,
+              { withCredentials: true }
+            );
+            cycles = (res.data?.data || []).filter(c =>
+              c.status === 'open' &&
+              (!(c.departments || []).length ||
+                c.departments.some(id => String(id) === String(data._id)))
+            );
+          } catch (err) {
+            if (isProd) Sentry.captureException(err);
+          }
+          // Default to the open cycle running today, else the most recent open one
+          const now = new Date();
+          const current = cycles.find(c => new Date(c.startDate) <= now && now <= new Date(c.endDate));
+          const defaultCycle = current || cycles[0];
+          setFormData(prev => ({ ...prev, cycle: defaultCycle ? String(defaultCycle._id) : '' }));
+
+          modalData = {
             ...data,
-            availableUsers: Array.isArray(data.users) 
+            cycles,
+            availableUsers: Array.isArray(data.users)
               ? data.users
               : []
           };
           break;
+        }
           
         default:
           modalData = data;
@@ -299,14 +330,52 @@ const handleActionError = (err, fallback, setter) => {
   const fetchTasks = async () => {
     try {
       const API_URL = `${process.env.REACT_APP_API_URL}/api`
-     
-      const response = await axios.get(`${API_URL}/tasks`, {
-
-        withCredentials: true
-      });
+      const response = await axios.get(`${API_URL}/v2/tasks?scope=team`, { withCredentials: true });
       setTasks(response.data.data);
     } catch (err) {
       console.error("Failed to fetch tasks:", err);
+    }
+  };
+
+  const reviewTask = async (taskId, decision, rating, reason) => {
+    try {
+      const API_URL = `${process.env.REACT_APP_API_URL}/api`;
+      await axios.post(`${API_URL}/v2/tasks/${taskId}/review`,
+        { decision, rating, reason },
+        { withCredentials: true }
+      );
+      setReviewModal(null);
+      fetchTasks();
+      fetchStats();
+    } catch (err) {
+      const msg = err.response?.data?.message || 'Review failed';
+      setActionError(msg);
+    }
+  };
+
+  const decideBlocker = async (taskId, blockerId, decision) => {
+    try {
+      const API_URL = `${process.env.REACT_APP_API_URL}/api`;
+      await axios.post(`${API_URL}/v2/tasks/${taskId}/blockers/${blockerId}/decision`,
+        { decision },
+        { withCredentials: true }
+      );
+      fetchTasks();
+    } catch (err) {
+      console.error('Blocker decision failed:', err);
+    }
+  };
+
+  const decideExtension = async (taskId, decision) => {
+    try {
+      const API_URL = `${process.env.REACT_APP_API_URL}/api`;
+      await axios.post(`${API_URL}/v2/tasks/${taskId}/extension/decision`,
+        { decision },
+        { withCredentials: true }
+      );
+      fetchTasks();
+    } catch (err) {
+      console.error('Extension decision failed:', err);
     }
   };
 
@@ -385,14 +454,17 @@ const handleActionError = (err, fallback, setter) => {
     try {
       const API_URL=`${process.env.REACT_APP_API_URL}/api`
       // createdBy is taken from the session on the server; new tasks always start as Pending
-      await axios.post(`${API_URL}/tasks`, {
+      await axios.post(`${API_URL}/v2/tasks`, {
         title: formData.taskTitle.trim(),
         description: formData.taskDescription,
         assignedTo: formData.assignedTo,
         department: modal.data._id,
-        dueDate: formData.dueDate
-      }, { 
-        withCredentials: true 
+        dueDate: formData.dueDate,
+        size: formData.taskSize,
+        priority: formData.taskPriority,
+        ...(formData.cycle ? { cycle: formData.cycle } : {}),
+      }, {
+        withCredentials: true
       });
       fetchTasks()
       fetchStats()
@@ -447,60 +519,116 @@ const handleActionError = (err, fallback, setter) => {
     );
   };
 
-  const TaskList = ({ department }) => (
+  const TASK_STATUS_COLORS = {
+    Pending:       'bg-yellow-100 text-yellow-800',
+    'In Progress': 'bg-blue-100 text-blue-800',
+    Submitted:     'bg-purple-100 text-purple-800',
+    Returned:      'bg-orange-100 text-orange-800',
+    Accepted:      'bg-green-100 text-green-800',
+    Completed:     'bg-green-100 text-green-800',
+    Cancelled:     'bg-gray-100 text-gray-600',
+  };
+
+  const TaskList = ({ department }) => {
+    const deptTasks = tasks.filter(t => String(t.department?._id || t.department) === String(department._id));
+    const isManager = String(department.headOfDepartment?.user?._id) === String(user.userId) || ADMIN_ROLES.includes(user.role);
+    return (
     <div className="mt-4">
       <div className="flex justify-between items-center mb-2">
         <h3 className="font-medium text-gray-700">Department Tasks</h3>
-        {(String(department.headOfDepartment?.user?._id) === String(user.userId) || ADMIN_ROLES.includes(user.role)) && (
-          <button
-            onClick={() => openModal('assignTask', department)}
-            className="text-sm bg-blue-100 hover:bg-blue-200 text-blue-800 px-3 py-1 rounded flex items-center"
-          >
+        {isManager && (
+          <button onClick={() => openModal('assignTask', department)}
+            className="text-sm bg-blue-100 hover:bg-blue-200 text-blue-800 px-3 py-1 rounded flex items-center">
             <FiClipboard className="mr-1" /> Assign Task
           </button>
         )}
       </div>
-      {tasks.filter(t => String(t.department?._id || t.department) === String(department._id)).length === 0 ? (
+      {deptTasks.length === 0 ? (
         <p className="text-gray-500 text-sm italic">No tasks assigned</p>
       ) : (
         <div className="space-y-2">
-          {tasks.filter(t => String(t.department?._id || t.department) === String(department._id)).map(task => {
-            const isOverdue = task.status !== 'Completed' && task.dueDate && new Date(task.dueDate) < new Date();
+          {deptTasks.map(task => {
+            const isOverdue   = !['Accepted','Completed','Cancelled'].includes(task.status) && task.dueDate && new Date(task.dueDate) < new Date();
+            const openBlocker = (task.blockers || []).find(b => b.status === 'pending');
             return (
-            <div key={task._id} className="p-3 bg-white rounded border border-gray-200">
-
-               <div className='flex justify-end'>
-                <button
-                      onClick={() => deleteTask(task._id)}
-                      className="text-red-500 hover:text-red-700"
-                      aria-label={`Delete task ${task.title}`}
-                      title="Delete task"
-                    >
-                      <FiX />
-                  </button>
-              </div>
-              <div className="flex justify-between">
-                <div>
-                  <p className="font-medium">{task.title}</p>
-                  <p className="text-sm text-gray-500">{task.description}</p>
+              <div key={task._id} className="p-3 bg-white rounded border border-gray-200">
+                <div className="flex justify-between items-start">
+                  <div className="flex-1 mr-2">
+                    <p className="font-medium">{task.title}</p>
+                    {task.description && <p className="text-sm text-gray-500">{task.description}</p>}
+                  </div>
+                  <div className="flex items-center gap-2 flex-shrink-0">
+                    <span className={`text-xs px-2 py-1 rounded-full ${TASK_STATUS_COLORS[task.status] || 'bg-gray-100'}`}>
+                      {task.status}
+                    </span>
+                    <button onClick={() => deleteTask(task._id)}
+                      className="text-red-500 hover:text-red-700" aria-label={`Delete task ${task.title}`}>
+                      <FiX size={14} />
+                    </button>
+                  </div>
                 </div>
-                <span className="text-xs bg-green-100 text-green-800 px-2 py-2 rounded-full">
-                  Assigned to: {task.assignedTo?.name || department.users.find(u => String(u._id) === String(task.assignedTo?._id || task.assignedTo))?.name || 'Unassigned'}
-                </span>
+
+                <div className="flex justify-between mt-2 text-xs text-gray-500">
+                  <span className={isOverdue ? 'text-orange-700 font-semibold' : ''}>
+                    Due: {task.dueDate ? new Date(task.dueDate).toLocaleDateString() : 'No due date'}{isOverdue && ' · Overdue'}
+                  </span>
+                  <span>
+                    Assigned to: {task.assignedTo?.name || department.users.find(u => String(u._id) === String(task.assignedTo?._id || task.assignedTo))?.name || 'Unassigned'}
+                  </span>
+                </div>
+
+                {/* Score (accepted) */}
+                {task.status === 'Accepted' && task.score && (
+                  <div className="mt-2 flex gap-2 text-xs">
+                    <span className="bg-green-50 text-green-700 px-2 py-0.5 rounded">Q: {task.score.quality}</span>
+                    <span className="bg-green-50 text-green-700 px-2 py-0.5 rounded">T: {task.score.timeliness}</span>
+                    <span className="bg-green-50 text-green-700 font-semibold px-2 py-0.5 rounded">Score: {Math.round(task.score.total)}</span>
+                  </div>
+                )}
+
+                {/* Manager actions */}
+                {isManager && (
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {task.status === 'Submitted' && (
+                      <button onClick={() => setReviewModal({ task })}
+                        className="text-xs bg-green-100 hover:bg-green-200 text-green-800 px-2 py-1 rounded">
+                        Review
+                      </button>
+                    )}
+                    {openBlocker && (
+                      <>
+                        <button onClick={() => decideBlocker(task._id, openBlocker._id, 'approve')}
+                          className="text-xs bg-blue-100 hover:bg-blue-200 text-blue-800 px-2 py-1 rounded">
+                          Approve Blocker
+                        </button>
+                        <button onClick={() => decideBlocker(task._id, openBlocker._id, 'reject')}
+                          className="text-xs bg-red-100 hover:bg-red-200 text-red-800 px-2 py-1 rounded">
+                          Reject Blocker
+                        </button>
+                      </>
+                    )}
+                    {task.extension?.status === 'pending' && (
+                      <>
+                        <button onClick={() => decideExtension(task._id, 'approve')}
+                          className="text-xs bg-purple-100 hover:bg-purple-200 text-purple-800 px-2 py-1 rounded">
+                          Approve Extension
+                        </button>
+                        <button onClick={() => decideExtension(task._id, 'reject')}
+                          className="text-xs bg-red-100 hover:bg-red-200 text-red-800 px-2 py-1 rounded">
+                          Reject Extension
+                        </button>
+                      </>
+                    )}
+                  </div>
+                )}
               </div>
-              <div className="flex justify-between mt-2 text-xs text-gray-500">
-                <span className={isOverdue ? 'text-orange-700 font-semibold' : ''}>
-                  Due: {task.dueDate ? new Date(task.dueDate).toLocaleDateString() : 'No due date'}{isOverdue && ' · Overdue'}
-                </span>
-                <span>Status: {task.status}</span>
-              </div>
-            </div>
             );
           })}
         </div>
       )}
     </div>
-  );
+    );
+  };
 
   const MembersList = ({ department }) => (
     <div className="mt-4">
@@ -645,6 +773,16 @@ const handleActionError = (err, fallback, setter) => {
         )}
       </div>
 
+      {/* Review Modal */}
+      {reviewModal && (
+        <ReviewTaskModal
+          task={reviewModal.task}
+          onConfirm={reviewTask}
+          onClose={() => { setReviewModal(null); setActionError(''); }}
+          error={actionError}
+        />
+      )}
+
       {/* Universal Modal */}
       {modal.show && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
@@ -771,6 +909,44 @@ const handleActionError = (err, fallback, setter) => {
                     disabled={modalLoading}
                   />
                 </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Size</label>
+                    <select className="w-full p-3 border border-gray-300 rounded-lg"
+                      value={formData.taskSize} onChange={e => setFormData({...formData, taskSize: e.target.value})}
+                      disabled={modalLoading}>
+                      <option value="S">S — Small</option>
+                      <option value="M">M — Medium</option>
+                      <option value="L">L — Large</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Priority</label>
+                    <select className="w-full p-3 border border-gray-300 rounded-lg"
+                      value={formData.taskPriority} onChange={e => setFormData({...formData, taskPriority: e.target.value})}
+                      disabled={modalLoading}>
+                      <option value="Low">Low</option>
+                      <option value="Normal">Normal</option>
+                      <option value="High">High</option>
+                    </select>
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Review Cycle</label>
+                  <select className="w-full p-3 border border-gray-300 rounded-lg"
+                    value={formData.cycle} onChange={e => setFormData({...formData, cycle: e.target.value})}
+                    disabled={modalLoading}>
+                    <option value="">No cycle (won't count toward an appraisal)</option>
+                    {(modal.data?.cycles || []).map(c => (
+                      <option key={c._id} value={c._id}>
+                        {c.name} — {new Date(c.startDate).toLocaleDateString()} to {new Date(c.endDate).toLocaleDateString()}
+                      </option>
+                    ))}
+                  </select>
+                  {!(modal.data?.cycles || []).length && (
+                    <p className="text-xs text-orange-600 mt-1">No open review cycle covers this department.</p>
+                  )}
+                </div>
               </div>
             )}
             {/*task deletion confirmation */}
@@ -862,6 +1038,78 @@ const handleActionError = (err, fallback, setter) => {
     </div>
   );
 };
+
+// ── Review Modal ─────────────────────────────────────────────────────────────
+
+function ReviewTaskModal({ task, onConfirm, onClose, error }) {
+  const [decision, setDecision] = useState('accept');
+  const [rating, setRating]     = useState(4);
+  const [reason, setReason]     = useState('');
+  const [comment, setComment]   = useState('');
+  return (
+    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
+      <div className="bg-white rounded-lg shadow-xl p-6 w-full max-w-md">
+        <div className="flex justify-between items-center mb-4">
+          <h2 className="text-lg font-bold">Review: {task.title}</h2>
+          <button onClick={onClose} className="text-gray-400 hover:text-gray-600 text-xl">&times;</button>
+        </div>
+
+        <div className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Decision</label>
+            <div className="flex gap-3">
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input type="radio" name="decision" value="accept" checked={decision === 'accept'} onChange={() => setDecision('accept')} />
+                <span className="text-sm text-green-700 font-medium">Accept</span>
+              </label>
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input type="radio" name="decision" value="return" checked={decision === 'return'} onChange={() => setDecision('return')} />
+                <span className="text-sm text-orange-700 font-medium">Return for revision</span>
+              </label>
+            </div>
+          </div>
+
+          {decision === 'accept' && (
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Rating (1–5) *</label>
+              <div className="flex gap-2">
+                {[1,2,3,4,5].map(n => (
+                  <button key={n} onClick={() => setRating(n)}
+                    className={`w-8 h-8 rounded-full text-sm font-semibold border ${rating === n ? 'bg-blue-600 text-white border-blue-600' : 'border-gray-300 hover:bg-gray-100'}`}>
+                    {n}
+                  </button>
+                ))}
+              </div>
+              <label className="block text-sm font-medium text-gray-700 mt-3 mb-1">Comment (optional)</label>
+              <textarea className="w-full p-3 border border-gray-300 rounded-lg text-sm" rows={2}
+                placeholder="Feedback for the assignee…" value={comment} onChange={e => setComment(e.target.value)} />
+            </div>
+          )}
+
+          {decision === 'return' && (
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Reason *</label>
+              <textarea className="w-full p-3 border border-gray-300 rounded-lg text-sm" rows={3}
+                placeholder="Explain what needs to be corrected…" value={reason} onChange={e => setReason(e.target.value)} />
+            </div>
+          )}
+
+          {error && <p className="text-sm text-red-600">{error}</p>}
+        </div>
+
+        <div className="flex justify-end gap-3 mt-5">
+          <button onClick={onClose} className="px-4 py-2 border border-gray-300 rounded-lg text-sm hover:bg-gray-100">Cancel</button>
+          <button
+            disabled={decision === 'return' && !reason.trim()}
+            onClick={() => onConfirm(task._id, decision, decision === 'accept' ? rating : undefined, decision === 'return' ? reason : undefined)}
+            className={`px-4 py-2 text-white text-sm rounded-lg disabled:opacity-50 ${decision === 'accept' ? 'bg-green-600 hover:bg-green-700' : 'bg-orange-500 hover:bg-orange-600'}`}>
+            {decision === 'accept' ? 'Accept Task' : 'Return Task'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 // Helper Components
 const StatCard = ({ title, value, trend }) => (

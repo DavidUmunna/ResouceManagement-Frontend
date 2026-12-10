@@ -1,6 +1,6 @@
     /* eslint-disable react-hooks/exhaustive-deps */
 import * as Sentry from '@sentry/react';
-import React,{useState,useEffect} from "react"
+import React,{useState,useEffect,useRef} from "react"
 import PaginationControls from "../../components/Paginationcontrols";
 import axios from "axios";
 import { useUser } from "../../components/usercontext";
@@ -22,10 +22,14 @@ const RecentActivity = ({ refreshFlag, onRefreshComplete }) => {
       const [isLoading, setIsLoading] = useState(false);
       const [categories, setCategories] = useState([]);
       const [selectedCategory, setSelectedCategory] = useState('All');
+      // Only the newest fetch may update the list; an older, slower one
+      // must not overwrite it with a log that is missing recent changes.
+      const latestFetch = useRef(0);
       const access_free_roles=["procurement_officer","human_resources","global_admin"]
 
     
       const fetchActivities = async (page , limit) => {
+        const fetchId = ++latestFetch.current;
         setIsLoading(true);
         try {
           const token = localStorage.getItem('sessionId');
@@ -38,6 +42,7 @@ const RecentActivity = ({ refreshFlag, onRefreshComplete }) => {
           headers: { Authorization: `Bearer ${token}`,"ngrok-skip-browser-warning":"true" }
       
           });
+          if (fetchId !== latestFetch.current) return;
           //setactivities(response.data.data)
           setData({
             activities: response.data.data,
@@ -49,7 +54,7 @@ const RecentActivity = ({ refreshFlag, onRefreshComplete }) => {
         } catch (error) {
           if (isProd)Sentry.captureException(error);
         } finally {
-          setIsLoading(false);
+          if (fetchId === latestFetch.current) setIsLoading(false);
         }
       };
       const fetchcategory=async()=>{

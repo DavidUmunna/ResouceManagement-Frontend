@@ -20,7 +20,7 @@ export default function ExportMemoModal({
   try {
     const API_URL = `${process.env.REACT_APP_API_URL}/api`;
     const response = await axios.post(
-      `${API_URL}/orders/memo`,
+      `${API_URL}/v2/orders/memo`,
       { requestId },
       {
         withCredentials: true,

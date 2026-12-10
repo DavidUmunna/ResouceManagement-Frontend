@@ -1,0 +1,60 @@
+/* Printing form LF 01.
+   Tailwind here is the v2 compat build, which has no `print:` variant, so the
+   print rules live in plain CSS. The form is rendered straight under <body>
+   (a portal), which lets us hide the rest of the app while printing instead of
+   printing the overlay on top of the sidebar and page. */
+
+.leave-form-value {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+@media print {
+  @page {
+    size: A4;
+    margin: 12mm;
+  }
+
+  body > *:not(.leave-print-root) {
+    display: none !important;
+  }
+
+  html,
+  body {
+    background: #fff !important;
+    overflow: visible !important;
+    height: auto !important;
+  }
+
+  .leave-print-root {
+    position: static !important;
+    display: block !important;
+    overflow: visible !important;
+    background: none !important;
+    padding: 0 !important;
+  }
+
+  .leave-print-sheet {
+    max-width: none !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    animation: none !important;
+  }
+
+  .leave-print-hide {
+    display: none !important;
+  }
+
+  .leave-print-keep {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .leave-print-sheet * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}

@@ -1,33 +1,114 @@
+import { LEAVE_TYPES, fmtDate, stageLabel } from '../../constants/leave';
 import React, { useEffect, useState, useCallback } from 'react';
 import { toast } from 'react-toastify';
 import BalanceSummary from './BalanceSummary';
 import LeaveRequestForm from './LeaveRequestForm';
 import MyLeaveRequests from './MyLeaveRequests';
+import LeaveFormView from './LeaveFormView';
+import ActionModal from './AdminLeavePanel/ActionModal';
 import InfoModal from '../../components/InfoModal';
 import {
   createLeaveRequest,
   getLeaveRequests,
   cancelLeaveRequest,
   getMyBalance,
+  getColleagues,
+  getAwaitingApproval,
+  approveLeaveRequest,
+  rejectLeaveRequest,
 } from '../../services/leaveService';
 
-const LEAVE_TYPES = ['Annual', 'Sick', 'Maternity', 'Paternity', 'Emergency', 'Unpaid'];
+// Requests waiting for this user's signature, at whichever step is theirs
+function ApprovalQueue({ requests, loading, onView, onAct }) {
+  if (loading) {
+    return (
+      <div className="space-y-3">
+        {[...Array(3)].map((_, i) => <div key={i} className="h-14 rounded-lg bg-gray-100 animate-pulse" />)}
+      </div>
+    );
+  }
+  if (!requests.length) {
+    return <div className="text-center py-12 text-gray-400 text-sm">Nothing is waiting for your approval.</div>;
+  }
+  return (
+    <div className="overflow-x-auto rounded-xl border border-gray-200">
+      <table className="min-w-full text-sm">
+        <thead className="bg-gray-50 text-xs uppercase text-gray-500 tracking-wide">
+          <tr>
+            {['Employee', 'Type', 'Dates', 'Days', 'Your step', ''].map((h) => (
+              <th key={h} className="px-4 py-3 text-left font-medium">{h}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-gray-100 bg-white">
+          {requests.map((r) => (
+            <tr key={r._id} className="hover:bg-gray-50">
+              <td className="px-4 py-3 font-medium text-gray-800">
+                {r.user?.name || '—'}
+                <span className="block text-xs text-gray-500">{r.user?.Department}</span>
+              </td>
+              <td className="px-4 py-3 text-gray-700">{r.leaveType}</td>
+              <td className="px-4 py-3 text-gray-600 whitespace-nowrap">
+                {fmtDate(r.startDate)} – {fmtDate(r.endDate)}
+                {r.shortNotice && (
+                  <span className="ml-2 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-semibold">
+                    Short notice
+                  </span>
+                )}
+              </td>
+              <td className="px-4 py-3 text-gray-600">{r.daysRequested}</td>
+              <td className="px-4 py-3 text-gray-600">{stageLabel(r)}</td>
+              <td className="px-4 py-3 whitespace-nowrap space-x-2">
+                <button onClick={() => onView(r)} className="text-xs text-blue-600 hover:text-blue-800 font-medium">
+                  View form
+                </button>
+                <button
+                  onClick={() => onAct(r, 'approve')}
+                  className="text-xs px-2.5 py-1 rounded bg-green-100 text-green-700 hover:bg-green-200 font-medium"
+                >
+                  Approve
+                </button>
+                <button
+                  onClick={() => onAct(r, 'reject')}
+                  className="text-xs px-2.5 py-1 rounded bg-red-100 text-red-700 hover:bg-red-200 font-medium"
+                >
+                  Reject
+                </button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 const STATUSES    = ['Pending', 'Approved', 'Rejected', 'Cancelled'];
 
 const LEAVE_INSTRUCTIONS = [
   {
     heading: 'My Balance',
     items: [
-      'See your remaining entitlement for each leave type (Annual, Sick, Maternity, etc.).',
+      'See your remaining entitlement for each leave type (Annual, Casual, Maternity, Exam, Compassionate and Unpaid).',
+      'Your annual leave depends on your staff category (Manager, Assistant Manager, Senior or Junior), set by HR.',
       'Your balance updates automatically after every approved or cancelled request.',
     ],
   },
   {
     heading: 'Request Leave',
     items: [
-      'Switch to the "Request Leave" tab and fill in the leave type, dates, and reason.',
-      'The number of working days is calculated automatically from your chosen dates.',
-      'Click "Submit Request" — your manager will be notified for approval.',
+      'Switch to the "Request Leave" tab. The form follows the paper Leave Application Form (LF 01).',
+      'Pick the leave type and dates; the working days and your resumption date are worked out for you.',
+      'Choose your supervisor (and a reliever if you have one), give your address while on leave, and tick the declaration.',
+      'Planned (Annual, Exam) leave should be applied for at least 2 weeks ahead. Shorter notice is allowed but flagged to your approvers.',
+      'Your form goes to your supervisor, then your head of department, the Managing Director and finally HR. Days come off your balance when HR confirms.',
+    ],
+  },
+  {
+    heading: 'To Approve',
+    items: [
+      'Forms waiting for your signature appear here — as someone\'s supervisor, head of department, MD or HR.',
+      'Open "View form" to see the whole form, then Approve (it moves to the next step) or Reject with a reason (it ends there).',
     ],
   },
   {
@@ -40,7 +121,7 @@ const LEAVE_INSTRUCTIONS = [
   },
 ];
 
-const TABS = ['My Balance', 'Request Leave', 'My Requests'];
+const TABS = ['My Balance', 'Request Leave', 'My Requests', 'To Approve'];
 
 const EMPTY_SEARCH = { leaveType: '', status: '', startDate: '', endDate: '' };
 
@@ -54,6 +135,24 @@ export default function LeavePage() {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState(null);
   const [search, setSearch] = useState(EMPTY_SEARCH);
+  const [colleagues, setColleagues] = useState([]);
+  const [awaiting, setAwaiting] = useState([]);
+  const [awaitingLoading, setAwaitingLoading] = useState(false);
+  const [viewing, setViewing] = useState(null);
+  const [action, setAction] = useState(null); // { request, action: 'approve' | 'reject' }
+  const [acting, setActing] = useState(false);
+
+  const loadAwaiting = useCallback(async () => {
+    setAwaitingLoading(true);
+    try {
+      const res = await getAwaitingApproval();
+      setAwaiting(res?.data || []);
+    } catch {
+      // The tab simply stays empty; the badge is a convenience
+    } finally {
+      setAwaitingLoading(false);
+    }
+  }, []);
 
   const loadBalance = useCallback(async () => {
     setBalanceLoading(true);
@@ -83,9 +182,39 @@ export default function LeavePage() {
     loadBalance();
   }, [loadBalance]);
 
+  // On mount too, so the "To Approve" badge shows how many are waiting
+  useEffect(() => {
+    loadAwaiting();
+  }, [loadAwaiting]);
+
   useEffect(() => {
     if (activeTab === 'My Requests') loadRequests();
-  }, [activeTab, loadRequests]);
+    if (activeTab === 'To Approve') loadAwaiting();
+    if (activeTab === 'Request Leave' && colleagues.length === 0) {
+      getColleagues()
+        .then((res) => setColleagues(res?.data || []))
+        .catch(() => toast.error('Failed to load the list of colleagues'));
+    }
+  }, [activeTab, loadRequests, loadAwaiting]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const handleDecision = async (id, comment) => {
+    setActing(true);
+    try {
+      const res = action.action === 'approve'
+        ? await approveLeaveRequest(id, comment)
+        : await rejectLeaveRequest(id, comment);
+      const updated = res?.data;
+      if (action.action === 'reject') toast.success('Request rejected');
+      else if (updated?.status === 'Approved') toast.success('Leave approved — the days are now off the balance');
+      else toast.success(`Approved — sent on to ${stageLabel(updated) || 'the next approver'}`);
+      setAction(null);
+      loadAwaiting();
+    } catch (err) {
+      toast.error(err?.response?.data?.message || 'Action failed');
+    } finally {
+      setActing(false);
+    }
+  };
 
   const handleSearch = (e) => {
     e.preventDefault();
@@ -170,10 +299,29 @@ export default function LeavePage() {
               }`}
             >
               {tab}
+              {tab === 'To Approve' && awaiting.length > 0 && (
+                <span
+                  className="ml-2 px-1.5 py-0.5 rounded-full bg-red-500 text-white text-[10px] font-bold"
+                  aria-label={`${awaiting.length} waiting for you`}
+                >
+                  {awaiting.length}
+                </span>
+              )}
             </button>
           ))}
         </nav>
       </div>
+
+      {viewing && <LeaveFormView request={viewing} onClose={() => setViewing(null)} />}
+      {action && (
+        <ActionModal
+          request={action.request}
+          action={action.action}
+          loading={acting}
+          onConfirm={handleDecision}
+          onClose={() => setAction(null)}
+        />
+      )}
 
       <div>
         {activeTab === 'My Balance' && (
@@ -185,8 +333,14 @@ export default function LeavePage() {
         )}
 
         {activeTab === 'Request Leave' && (
-          <div className="max-w-lg mx-auto">
-            <LeaveRequestForm onSubmit={handleSubmit} loading={submitting} serverError={submitError} />
+          <div className="max-w-2xl mx-auto">
+            <LeaveRequestForm
+              onSubmit={handleSubmit}
+              loading={submitting}
+              serverError={submitError}
+              balance={balance}
+              colleagues={colleagues}
+            />
           </div>
         )}
 
@@ -262,8 +416,18 @@ export default function LeavePage() {
               requests={requests}
               loading={requestsLoading}
               onCancel={handleCancel}
+              onView={setViewing}
             />
           </div>
+        )}
+
+        {activeTab === 'To Approve' && (
+          <ApprovalQueue
+            requests={awaiting}
+            loading={awaitingLoading}
+            onView={setViewing}
+            onAct={(request, act) => setAction({ request, action: act })}
+          />
         )}
       </div>
     </div>

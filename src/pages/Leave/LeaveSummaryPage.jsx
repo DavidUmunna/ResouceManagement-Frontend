@@ -1,3 +1,4 @@
+import { LEAVE_TYPES, categoryLabel } from '../../constants/leave';
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import ReactDOM from 'react-dom';
 import Pagination from '../../components/Pagination';
@@ -28,12 +29,11 @@ const SUMMARY_INSTRUCTIONS = [
     heading: 'All Requests',
     items: [
       'The table below the employee list shows every individual leave request across the organisation.',
-      'Use the leave-type filter buttons (Annual, Sick, etc.) to narrow the request list to a specific type.',
+      'Use the leave-type filter buttons (Annual, Casual, Exam, etc.) to narrow the request list to a specific type.',
     ],
   },
 ];
 
-const LEAVE_TYPES   = ['Annual', 'Sick', 'Maternity', 'Paternity', 'Emergency', 'Unpaid'];
 
 const STATUS_STYLES = {
   Pending:   'bg-yellow-100 text-yellow-700',
@@ -63,6 +63,11 @@ function BalanceModal({ user, onClose }) {
           <div>
             <h3 className="text-lg font-semibold text-gray-800">Leave Balance</h3>
             <p className="text-sm text-gray-500">{user.name || user.username} · {user.role}</p>
+            {balance && (
+              <p className="text-xs text-gray-500 mt-0.5">
+                Leave category: <span className="font-medium text-gray-700">{categoryLabel(balance.leaveCategory)}</span>
+              </p>
+            )}
           </div>
           <button
             onClick={onClose}

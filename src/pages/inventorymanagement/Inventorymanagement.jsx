@@ -1,10 +1,10 @@
 /*eslint-disable react-hooks/exhaustive-deps */
 /*eslint-disable no-unused-vars */
 import * as Sentry from '@sentry/react';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useUser } from '../../components/usercontext';
 import axios from "axios";
-import { Plus, Minus,Trash2 } from "lucide-react"
+import { Plus, Minus, Trash2, X } from "lucide-react"
 import PaginationControls from '../../components/Paginationcontrols';
 import Categoryform from './Category_form';
 import CategorySelect from "./Category_select"
@@ -32,9 +32,10 @@ const INVENTORY_INSTRUCTIONS = [
   {
     heading: 'Adjusting Quantities',
     items: [
-      'Use the + and − buttons on each row to increment or decrement stock.',
-      'Type a quantity directly into the input field and confirm to set an exact amount.',
-      'Every adjustment is logged in the Recent Activity panel on the right.',
+      'Type the new quantity in the box, or use the + and − buttons to change it.',
+      'Nothing is saved yet: a green "Add" or red "Remove" button appears showing the change. Click it, or press Enter, to save.',
+      'Press Esc or click ✕ to put the box back to the current stock.',
+      'Every saved change is logged in the Activity Log panel on the right.',
     ],
   },
   {
@@ -77,6 +78,11 @@ const InventoryManagement = ({ setAuth , onInventoryChange,  }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [editingQuantities, setEditingQuantities] = useState({});
+  const [savingIds, setSavingIds] = useState({});
+  // Latest values, readable inside event handlers without waiting for a render.
+  const serverQty = useRef({});  // last quantity the server confirmed, per item
+  const typedQty = useRef({});   // what is in each quantity box right now
+  const savingRef = useRef({});  // items with a save in flight
   
   const fetchData = async (page=data.pagination?.page,limit=data.pagination?.limit) => {
     
@@ -115,6 +121,8 @@ const InventoryManagement = ({ setAuth , onInventoryChange,  }) => {
         const initialEditingQuantities = {};
         inventoryRes.data.data.forEach(item => {
           initialEditingQuantities[item._id] = item.quantity;
+          serverQty.current[item._id] = item.quantity;
+          typedQty.current[item._id] = item.quantity;
         });
         setEditingQuantities(initialEditingQuantities);
         
@@ -159,140 +167,63 @@ const InventoryManagement = ({ setAuth , onInventoryChange,  }) => {
   };
 
   const handleQuantityInputChange = (itemId, value) => {
-    setEditingQuantities({
-      ...editingQuantities,
-      [itemId]: parseInt(value) 
-    });
+    const parsed = parseInt(value, 10);
+    typedQty.current[itemId] = parsed;
+    setEditingQuantities(prev => ({ ...prev, [itemId]: parsed }));
   };
 
-  const updateQuantity = async (itemId) => {
-    try {
-      const currentQuantity = inventoryItems.find(item => item._id === itemId)?.quantity || 0;
-      const newQuantity = editingQuantities[itemId] || 0;
-      const quantityDifference = newQuantity - currentQuantity;
-
-      if (quantityDifference === 0) return;
-
-      const token = localStorage.getItem('sessionId');
-      const API_URL = `${process.env.REACT_APP_API_URL}/api`;
-      const res = await axios.put(`${API_URL}/inventory/${itemId}`, {
-        quantity: quantityDifference,
-        userId: user?.name
-      }, {
-        headers: { Authorization: `Bearer ${token}`,"ngrok-skip-browser-warning":"true" }
-      });
-      
-      setInventoryItems(inventoryItems.map(item => 
-        item._id === itemId ? res.data.data : item
-      ));
-      
-      // Add to activities
-      const updatedItem = inventoryItems.find(item => item._id === itemId);
-      setActivities([{
-        action: quantityDifference > 0 ? 'Added' : 'Removed',
-        name: updatedItem?.name,
-        quantity: Math.abs(quantityDifference),
-        timestamp: new Date().toISOString(),
-        user: user?.name || 'Unknown'
-      }, ...Activities]);
-      
-    } catch (err) {
-      if(isProd)Sentry.captureException(err);
-      // Revert to original quantity in UI if update fails
-      setEditingQuantities({
-        ...editingQuantities,
-        [itemId]: inventoryItems.find(item => item._id === itemId)?.quantity || 0
-      });
-    }
+  // Quantities are only saved when the user confirms with the Add/Remove
+  // button (or Enter). Typing, clicking away, "+" and "−" just change the
+  // number in the box.
+  const setTyped = (itemId, value) => {
+    typedQty.current[itemId] = value;
+    setEditingQuantities(prev => ({ ...prev, [itemId]: value }));
   };
 
-  const addQuantity = async (itemId) => {
-    try {
-      const token = localStorage.getItem('sessionId');
-      const API_URL = `${process.env.REACT_APP_API_URL}/api`;
-      const res = await axios.put(`${API_URL}/inventory/${itemId}`, {
-        quantity: 1,
-        userId: user?.userId
-      }, {
-         withCredentials:true
-      });
-      
-      // Update both inventoryItems and editingQuantities
-      setInventoryItems(prevItems => 
-        prevItems.map(item => 
-          item._id === itemId ? { ...item, quantity: res.data.data.quantity } : item
-        )
-      );
-      
-      setEditingQuantities(prev => ({
-        ...prev,
-        [itemId]: res.data.data.quantity
-      }));
-      
-      // Add to activities
-      const updatedItem = inventoryItems.find(item => item._id === itemId);
-      setActivities([{
-        action: 'Added',
-        name: updatedItem?.name,
-        quantity: 1,
-        timestamp: new Date().toISOString(),
-        user: user?.name || 'Unknown'
-      }, ...Activities]);
-      onInventoryChange()
-      
-    } catch (err) {
-      if(isProd)Sentry.captureException(err);
-      // Revert to original quantity in UI if update fails
-      setEditingQuantities(prev => ({
-        ...prev,
-        [itemId]: inventoryItems.find(item => item._id === itemId)?.quantity || 0
-      }));
-    }
+  // The unsaved change for a row: +N, -N, or 0 when the box matches stock
+  // (or is empty/invalid, which never offers a save).
+  const pendingChange = (itemId, stock) => {
+    const typed = editingQuantities[itemId];
+    return Number.isInteger(typed) && typed >= 0 ? typed - stock : 0;
   };
-  
-  const removeQuantity = async (itemId) => {
+
+  // "+" / "−": move the number in the box by one; nothing is sent yet.
+  const nudgeQuantity = (itemId, step) => {
+    const typed = typedQty.current[itemId];
+    const base = Number.isInteger(typed) && typed >= 0 ? typed : serverQty.current[itemId] ?? 0;
+    setTyped(itemId, Math.max(0, base + step));
+  };
+
+  const cancelQuantity = (itemId) => setTyped(itemId, serverQty.current[itemId] ?? 0);
+
+  // Saves the difference between the box and the stock as one change.
+  // The ref blocks a second save for the same item while one is in flight
+  // (double-click, or Enter then click), so a change is never sent twice.
+  const saveQuantity = async (itemId) => {
+    if (savingRef.current[itemId]) return;
+    const typed = typedQty.current[itemId];
+    const current = serverQty.current[itemId] ?? 0;
+    if (!Number.isInteger(typed) || typed < 0 || typed === current) return;
+
+    savingRef.current[itemId] = true;
+    setSavingIds(prev => ({ ...prev, [itemId]: true }));
+    setError("");
     try {
-      const token = localStorage.getItem('sessionId');
       const API_URL = `${process.env.REACT_APP_API_URL}/api`;
-      const res = await axios.put(`${API_URL}/inventory/${itemId}`, {
-        quantity: -1,
-        userId: user?.userId
-      }, {
-        withCredentials:true
-      });
-      
-      // Update both inventoryItems and editingQuantities
-      setInventoryItems(prevItems => 
-        prevItems.map(item => 
-          item._id === itemId ? { ...item, quantity: res.data.data.quantity } : item
-        )
-      );
-      
-      setEditingQuantities(prev => ({
-        ...prev,
-        [itemId]: res.data.data.quantity
-      }));
-      
-      // Add to activities
-      const updatedItem = inventoryItems.find(item => item._id === itemId);
-      setActivities([{
-        action: 'Removed',
-        name: updatedItem?.name,
-        quantity: 1,
-        timestamp: new Date().toISOString(),
-        user: user?.name || 'Unknown'
-      }, ...Activities]);
-      onInventoryChange()
-      
+      const res = await axios.put(`${API_URL}/inventory/${itemId}`, { quantity: typed - current }, { withCredentials: true });
+      const quantity = res.data.data.quantity;
+      serverQty.current[itemId] = quantity;
+      setInventoryItems(prev => prev.map(item => (item._id === itemId ? { ...item, quantity } : item)));
+      setTyped(itemId, quantity);
+      onInventoryChange?.();
     } catch (err) {
-      if(isProd)Sentry.captureException(err)
-      // Revert to original quantity in UI if update fails
-      setEditingQuantities(prev => ({
-        ...prev,
-        [itemId]: inventoryItems.find(item => item._id === itemId)?.quantity || 0
-      }));
-    }finally{
-      setloading(false)
+      if (isProd) Sentry.captureException(err);
+      // Keep the typed number so the user can try again.
+      const name = inventoryItems.find(item => item._id === itemId)?.name || "this item";
+      setError(`Couldn't save the quantity for ${name}. Please try again.`);
+    } finally {
+      savingRef.current[itemId] = false;
+      setSavingIds(prev => ({ ...prev, [itemId]: false }));
     }
   };
   const formatCategory = (category) => {
@@ -306,10 +237,9 @@ const InventoryManagement = ({ setAuth , onInventoryChange,  }) => {
   const DeleteItem=async(itemId)=>{
     try{
       setloading(true)
-      const token = localStorage.getItem('sessionId');
       const API_URL = `${process.env.REACT_APP_API_URL}/api`;
       const response=await axios.delete(`${API_URL}/inventory/${itemId}`,{
-        headers: { Authorization: `Bearer ${token}` }
+        withCredentials: true
       })
 
       setInventoryItems(prevItems => 
@@ -346,15 +276,17 @@ const InventoryManagement = ({ setAuth , onInventoryChange,  }) => {
     try {
       setIsSubmitting(true)
       const API_URL = `${process.env.REACT_APP_API_URL}/api`;
-      const token = localStorage.getItem('sessionId');
+      // The backend's check-auth reads the sessionId cookie only, so the
+      // cookie must be sent (cross-origin) or the request 401s and the global
+      // session interceptor logs the user out.
       const res = await axios.post(`${API_URL}/inventory`, {
         ...formdata,
         AddedBy: user?.userId
-      }, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
+      }, { withCredentials: true });
       
       setInventoryItems([res.data.data, ...inventoryItems]);
+      serverQty.current[res.data.data._id] = res.data.data.quantity;
+      typedQty.current[res.data.data._id] = res.data.data.quantity;
       setEditingQuantities({
         ...editingQuantities,
         [res.data.data._id]: res.data.data.quantity
@@ -524,31 +456,70 @@ const InventoryManagement = ({ setAuth , onInventoryChange,  }) => {
                           {item.category}
                         </td>
                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                          <div className="flex items-center gap-2">
-                            <input
-                              type="number"
-                              min="0"
-                              value={editingQuantities[item._id] || 0}
-                              onChange={(e) => handleQuantityInputChange(item._id, e.target.value)}
-                              onBlur={() => updateQuantity(item._id)}
-                              onKeyPress={(e) => e.key === 'Enter' && updateQuantity(item._id)}
-                              className="w-20 p-1 border rounded text-center"
-                            />
-                          </div>
+                          {(() => {
+                            const change = pendingChange(item._id, item.quantity);
+                            const saving = !!savingIds[item._id];
+                            const typed = editingQuantities[item._id];
+                            return (
+                              <div className="flex items-center gap-2">
+                                <input
+                                  type="number"
+                                  min="0"
+                                  aria-label={`Quantity of ${item.name}`}
+                                  value={Number.isInteger(typed) ? typed : typed === undefined ? item.quantity : ''}
+                                  disabled={saving}
+                                  onChange={(e) => handleQuantityInputChange(item._id, e.target.value)}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter') { e.preventDefault(); saveQuantity(item._id); }
+                                    if (e.key === 'Escape') cancelQuantity(item._id);
+                                  }}
+                                  className={`w-20 p-1 border rounded text-center ${change !== 0 ? 'border-amber-400 ring-1 ring-amber-300 bg-amber-50' : ''}`}
+                                />
+                                {change !== 0 && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() => saveQuantity(item._id)}
+                                      disabled={saving}
+                                      className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold text-white shadow-sm transition disabled:opacity-60 ${
+                                        change > 0 ? 'bg-green-600 hover:bg-green-700' : 'bg-red-600 hover:bg-red-700'
+                                      }`}
+                                    >
+                                      {change > 0 ? <Plus size={14} /> : <Minus size={14} />}
+                                      {saving ? 'Saving…' : `${change > 0 ? 'Add' : 'Remove'} ${Math.abs(change)}`}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => cancelQuantity(item._id)}
+                                      disabled={saving}
+                                      className="text-gray-400 hover:text-gray-700 p-1 rounded hover:bg-gray-100"
+                                      title="Cancel"
+                                      aria-label={`Cancel change to ${item.name}`}
+                                    >
+                                      <X size={16} />
+                                    </button>
+                                  </>
+                                )}
+                              </div>
+                            );
+                          })()}
                         </td>
                         <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
                           <div className="flex gap-2">
                             <button 
-                              onClick={() => addQuantity(item._id)}
+                              type="button"
+                              onClick={() => nudgeQuantity(item._id, 1)}
+                              disabled={!!savingIds[item._id]}
                               className="text-green-600 hover:text-green-900 p-1 rounded hover:bg-green-100"
                               title="Add one"
                             >
                               <Plus size={18}/>
                             </button>
                             <button 
-                              onClick={() => removeQuantity(item._id)}
-                              className="text-red-600 hover:text-red-900 p-1 rounded hover:bg-red-100"
-                              disabled={item.quantity <= 0}
+                              type="button"
+                              onClick={() => nudgeQuantity(item._id, -1)}
+                              className="text-red-600 hover:text-red-900 p-1 rounded hover:bg-red-100 disabled:opacity-40"
+                              disabled={!!savingIds[item._id] || (Number.isInteger(editingQuantities[item._id]) ? editingQuantities[item._id] : item.quantity) <= 0}
                               title="Remove one"
                             >
                               <Minus size={18}/>

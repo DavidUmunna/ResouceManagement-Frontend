@@ -35,7 +35,7 @@ const MoreInformationResponse = ({
     setIsFetching(true);
     try {
       const API_URL = `${process.env.REACT_APP_API_URL}/api`;
-      const response = await axios.get(`${API_URL}/orders/reviewed`, {
+      const response = await axios.get(`${API_URL}/v2/orders/reviewed`, {
         params: { orderId },
         withCredentials: true,
       });
@@ -61,7 +61,7 @@ const MoreInformationResponse = ({
     setIsFetching(true);
     try {
       const API_URL = `${process.env.REACT_APP_API_URL}/api`;
-      const Datares = await axios.get(`${API_URL}/orders/staffresponses`, {
+      const Datares = await axios.get(`${API_URL}/v2/orders/staffresponses`, {
         params: { orderId }, 
         withCredentials: true
       });
@@ -118,7 +118,7 @@ const MoreInformationResponse = ({
       }
 
       await axios.put(
-        `${API_URL}/orders/${orderId}/staffResponse`,
+        `${API_URL}/v2/orders/${orderId}/staffResponse`,
         { message, admin },
         { withCredentials: true }
       );

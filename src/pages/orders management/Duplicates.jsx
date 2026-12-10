@@ -27,7 +27,7 @@ const Duplicates = ({ onOrderSelect }) => {
     setDeletingId(orderId);
     try {
       const API_URL = `${process.env.REACT_APP_API_URL}/api`;
-      await axios.delete(`${API_URL}/orders/${orderId}`, {
+      await axios.delete(`${API_URL}/v2/orders/${orderId}`, {
         headers: { 'ngrok-skip-browser-warning': 'true' },
         withCredentials: true,
       });
@@ -51,7 +51,7 @@ const Duplicates = ({ onOrderSelect }) => {
       setLoading(true);
       try {
         const API_URL = `${process.env.REACT_APP_API_URL}/api`;
-        const res = await axios.get(`${API_URL}/orders/duplicates`, {
+        const res = await axios.get(`${API_URL}/v2/orders/duplicates`, {
           params: { threshold: similarityThreshold },
           headers: { 'ngrok-skip-browser-warning': 'true' },
           withCredentials: true,
