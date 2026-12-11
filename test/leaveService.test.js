@@ -15,6 +15,9 @@ import {
   getColleagues,
   setCarriedOver,
   updateEmployeeDetails,
+  setAllowanceDue,
+  markAllowancePaid,
+  getAllowances,
 } from '../src/services/leaveService';
 
 jest.mock('@sentry/react', () => ({
@@ -270,6 +273,34 @@ describe('leaveService', () => {
         { leaveType: 'Annual', carriedOver: 3 },
         expect.objectContaining({ withCredentials: true })
       );
+    });
+  });
+
+  describe('leave allowance', () => {
+    it('setAllowanceDue puts { amount } to /requests/:id/allowance (null clears it)', async () => {
+      axios.put.mockResolvedValue({ data: { success: true } });
+      await setAllowanceDue('req-1', 150000);
+      await setAllowanceDue('req-1', null);
+      expect(axios.put).toHaveBeenNthCalledWith(1, `${BASE}/requests/req-1/allowance`, { amount: 150000 }, expect.objectContaining({ withCredentials: true }));
+      expect(axios.put).toHaveBeenNthCalledWith(2, `${BASE}/requests/req-1/allowance`, { amount: null }, expect.anything());
+    });
+
+    it('markAllowancePaid puts { reference } to /requests/:id/allowance/paid', async () => {
+      axios.put.mockResolvedValue({ data: { success: true } });
+      await markAllowancePaid('req-1', 'PV-014');
+      expect(axios.put).toHaveBeenCalledWith(`${BASE}/requests/req-1/allowance/paid`, { reference: 'PV-014' }, expect.objectContaining({ withCredentials: true }));
+    });
+
+    it('getAllowances gets /allowances with the status filter', async () => {
+      axios.get.mockResolvedValue({ data: { success: true, data: [] } });
+      const res = await getAllowances({ status: 'due' });
+      expect(axios.get).toHaveBeenCalledWith(`${BASE}/allowances`, expect.objectContaining({ params: { status: 'due' }, withCredentials: true }));
+      expect(res).toEqual({ success: true, data: [] });
+    });
+
+    it('rethrows errors', async () => {
+      axios.put.mockRejectedValue(new Error('boom'));
+      await expect(markAllowancePaid('req-1')).rejects.toThrow('boom');
     });
   });
 

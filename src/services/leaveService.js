@@ -175,6 +175,40 @@ export const updateEmployeeDetails = async (userId, details) => {
   }
 };
 
+// ── Leave allowance (Finance section of LF 01) ───────────────────────────────
+// HR: "Leave Allowance Due" in naira; null clears an amount that isn't paid yet
+export const setAllowanceDue = async (requestId, amount) => {
+  try {
+    const res = await axios.put(`${BASE}/requests/${requestId}/allowance`, { amount }, cfg);
+    return res.data;
+  } catch (err) {
+    capture('Error setting leave allowance', err);
+    throw err;
+  }
+};
+
+// Finance: "Leave Allowance Paid", with an optional voucher / transfer reference
+export const markAllowancePaid = async (requestId, reference = '') => {
+  try {
+    const res = await axios.put(`${BASE}/requests/${requestId}/allowance/paid`, { reference }, cfg);
+    return res.data;
+  } catch (err) {
+    capture('Error recording leave allowance payment', err);
+    throw err;
+  }
+};
+
+// status: 'due' | 'paid' | '' (both)
+export const getAllowances = async (params = {}) => {
+  try {
+    const res = await axios.get(`${BASE}/allowances`, { ...cfg, params });
+    return res.data;
+  } catch (err) {
+    capture('Error loading leave allowances', err);
+    throw err;
+  }
+};
+
 // category: 'MANAGER' | 'ASSISTANT_MANAGER' | 'SENIOR' | 'JUNIOR' | null (clear)
 export const setLeaveCategory = async (userId, category) => {
   try {

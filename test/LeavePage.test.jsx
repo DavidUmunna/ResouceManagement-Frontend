@@ -13,6 +13,10 @@ jest.mock('../src/services/leaveService', () => ({
   rejectLeaveRequest:  jest.fn(),
 }));
 
+// No user by default (as before); tests that need a role set it
+jest.mock('../src/components/usercontext', () => ({ useUser: jest.fn(() => undefined) }));
+jest.mock('../src/pages/Leave/LeaveAllowances', () => () => <div>Allowances list</div>);
+
 jest.mock('react-toastify', () => ({
   toast: { success: jest.fn(), error: jest.fn(), info: jest.fn() },
 }));
@@ -28,6 +32,7 @@ import {
   rejectLeaveRequest,
 } from '../src/services/leaveService';
 import { toast } from 'react-toastify';
+import { useUser } from '../src/components/usercontext';
 
 const MOCK_BALANCE = {
   leaveCategory: 'SENIOR',
@@ -73,7 +78,7 @@ const AWAITING = [
 ];
 
 const COLLEAGUES = [
-  { _id: 'sup1', name: 'Bayo Sup', position: 'Lead' },
+  { _id: 'sup1', name: 'Bayo Sup', position: 'Lead', canSupervise: true },
   { _id: 'rel1', name: 'Chioma Rel', Department: 'PVT' },
 ];
 
@@ -101,7 +106,7 @@ function fillForm() {
   fireEvent.change(screen.getByLabelText(/start date/i), { target: { value: '2027-03-01' } });
   fireEvent.change(screen.getByLabelText(/end date/i),   { target: { value: '2027-03-05' } });
   fireEvent.change(screen.getByLabelText(/reason/i),     { target: { value: 'Summer family vacation time' } });
-  fireEvent.change(screen.getByLabelText(/^supervisor$/i), { target: { value: 'sup1' } });
+  fireEvent.change(screen.getByLabelText(/^supervisor/i), { target: { value: 'sup1' } });
   fireEvent.change(screen.getByLabelText(/address while on leave/i), { target: { value: '1 Main Rd, Lagos' } });
   fireEvent.click(screen.getByRole('checkbox', { name: /condition of employment/i }));
   fireEvent.submit(document.querySelector('form'));
@@ -266,5 +271,29 @@ describe('LeavePage', () => {
       fireEvent.click(screen.getByRole('button', { name: /to approve/i }));
       expect(await screen.findByText(/nothing is waiting for your approval/i)).toBeInTheDocument();
     });
+  });
+});
+
+describe('Leave Allowances tab', () => {
+  beforeEach(() => {
+    getMyBalance.mockResolvedValue({ data: MOCK_BALANCE });
+    getAwaitingApproval.mockResolvedValue({ data: [] });
+  });
+
+  it.each(['Accountant', 'Financial_manager', 'human_resources', 'admin', 'global_admin'])(
+    'is shown to %s',
+    async (role) => {
+      useUser.mockReturnValue({ user: { userId: 'u1', role } });
+      render(<LeavePage />);
+      fireEvent.click(await screen.findByRole('button', { name: 'Leave Allowances' }));
+      expect(await screen.findByText('Allowances list')).toBeInTheDocument();
+    },
+  );
+
+  it.each(['staff', 'Director', 'procurement_officer'])('is hidden from %s', async (role) => {
+    useUser.mockReturnValue({ user: { userId: 'u1', role } });
+    render(<LeavePage />);
+    await screen.findByRole('button', { name: 'My Balance' });
+    expect(screen.queryByRole('button', { name: 'Leave Allowances' })).not.toBeInTheDocument();
   });
 });

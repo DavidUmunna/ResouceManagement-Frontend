@@ -1,10 +1,12 @@
-import { LEAVE_TYPES, fmtDate, stageLabel } from '../../constants/leave';
+import { LEAVE_TYPES, fmtDate, stageLabel, canSeeAllowances, canPayAllowance, canEnterAllowance } from '../../constants/leave';
 import React, { useEffect, useState, useCallback } from 'react';
 import { toast } from 'react-toastify';
 import BalanceSummary from './BalanceSummary';
 import LeaveRequestForm from './LeaveRequestForm';
 import MyLeaveRequests from './MyLeaveRequests';
 import LeaveFormView from './LeaveFormView';
+import LeaveAllowances from './LeaveAllowances';
+import { useUser } from '../../components/usercontext';
 import ActionModal from './AdminLeavePanel/ActionModal';
 import InfoModal from '../../components/InfoModal';
 import {
@@ -99,9 +101,9 @@ const LEAVE_INSTRUCTIONS = [
     items: [
       'Switch to the "Request Leave" tab. The form follows the paper Leave Application Form (LF 01).',
       'Pick the leave type and dates; the working days and your resumption date are worked out for you.',
-      'Choose your supervisor (and a reliever if you have one), give your address while on leave, and tick the declaration.',
+      'Choose your supervisor if you have one (a manager, supervisor or admin), and a reliever if you have one. With no supervisor, the form goes straight to your head of department. Give your address while on leave and tick the declaration.',
       'Planned (Annual, Exam) leave should be applied for at least 2 weeks ahead. Shorter notice is allowed but flagged to your approvers.',
-      'Your form goes to your supervisor, then your head of department, the Managing Director and finally HR. Days come off your balance when HR confirms.',
+      'Your form goes to your supervisor (if you chose one), then your head of department, the Managing Director and finally HR. Days come off your balance when HR confirms.',
     ],
   },
   {
@@ -119,13 +121,25 @@ const LEAVE_INSTRUCTIONS = [
       'Approved or Rejected requests cannot be modified — contact HR if needed.',
     ],
   },
+  {
+    heading: 'Leave Allowances (Finance, HR and admins)',
+    items: [
+      'Leave allowance is paid once a year, with an approved Annual leave.',
+      'HR enters the amount due under "Needs amount", which lists approved Annual leave still waiting for one.',
+      'Accountants and the Financial Manager see it under "To pay" and click "Mark paid", adding the voucher or transfer reference.',
+      'Nobody can enter or pay their own allowance.',
+    ],
+  },
 ];
 
 const TABS = ['My Balance', 'Request Leave', 'My Requests', 'To Approve'];
+const ALLOWANCES_TAB = 'Leave Allowances';
 
 const EMPTY_SEARCH = { leaveType: '', status: '', startDate: '', endDate: '' };
 
 export default function LeavePage() {
+  const user = useUser()?.user;
+  const tabs = canSeeAllowances(user?.role) ? [...TABS, ALLOWANCES_TAB] : TABS;
   const [activeTab, setActiveTab] = useState('My Balance');
   const [showInfo, setShowInfo] = useState(false);
   const [balance, setBalance] = useState(null);
@@ -288,7 +302,7 @@ export default function LeavePage() {
 
       <div className="border-b border-gray-200">
         <nav className="flex gap-1">
-          {TABS.map((tab) => (
+          {tabs.map((tab) => (
             <button
               key={tab}
               onClick={() => setActiveTab(tab)}
@@ -427,6 +441,15 @@ export default function LeavePage() {
             loading={awaitingLoading}
             onView={setViewing}
             onAct={(request, act) => setAction({ request, action: act })}
+          />
+        )}
+
+        {activeTab === ALLOWANCES_TAB && canSeeAllowances(user?.role) && (
+          <LeaveAllowances
+            canPay={canPayAllowance(user?.role)}
+            canEnter={canEnterAllowance(user?.role)}
+            myId={user?.userId || user?._id}
+            onView={setViewing}
           />
         )}
       </div>

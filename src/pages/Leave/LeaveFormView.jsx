@@ -9,7 +9,10 @@ import {
   nextWorkingDay,
   fmtDate,
   stageLabel,
+  stageWithNames,
   staffDetails,
+  fmtNaira,
+  ALLOWANCE_LEAVE_TYPE,
 } from '../../constants/leave';
 
 // A completed (or in-progress) form LF 01, as the approvers and the employee see it.
@@ -58,12 +61,56 @@ function Signature({ stage, request }) {
     body = <span className="text-gray-400">—</span>;
   }
 
-  const who = stage === 'SUPERVISOR' && request.supervisor?.name ? ` (${request.supervisor.name})` : '';
+  // Steps still to come show who can sign them (from the server); decided steps show who did.
+  let heading;
+  if (!entry && request.status === 'Pending') heading = stageWithNames(request, stage);
+  else {
+    const who = stage === 'SUPERVISOR' && request.supervisor?.name ? ` (${request.supervisor.name})` : '';
+    heading = `${STAGE_LABELS[stage]}${who}`;
+  }
   return (
     <li className="leave-print-keep py-2 border-b border-gray-100 text-sm">
-      <p className="text-xs uppercase tracking-wide text-gray-500">{STAGE_LABELS[stage]}{who}</p>
+      <p className="text-xs uppercase tracking-wide text-gray-500">{heading}</p>
       <div className="leave-form-value">{body}</div>
     </li>
+  );
+}
+
+// "Leave Allowance Due" (HR) and "Leave Allowance Paid" (Finance), as on the paper form
+function FinanceSection({ allowance: a }) {
+  const due = a.amount != null;
+  return (
+    <section className="leave-print-keep rounded-lg bg-gray-50 p-3">
+      <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-1">
+        For Finance / Accounts Department only
+      </h3>
+      <dl>
+        <Row label="Leave allowance due">
+          {due ? (
+            <>
+              <span className="font-semibold">{fmtNaira(a.amount)}</span>
+              <span className="text-gray-500"> · entered by {a.setByName || '—'}, {fmtDate(a.setAt)}</span>
+            </>
+          ) : (
+            <span className="text-gray-400">Not entered by HR</span>
+          )}
+        </Row>
+        <Row label="Leave allowance paid">
+          {a.paidAt ? (
+            <>
+              <span className="font-semibold text-green-700">Paid {fmtDate(a.paidAt)}</span>
+              <span className="text-gray-600">
+                {' '}by {a.paidByName || '—'}
+                {a.paidOnBehalf && <span className="text-gray-500"> (admin, on behalf)</span>}
+              </span>
+              {a.reference && <span className="block text-gray-500">Ref: {a.reference}</span>}
+            </>
+          ) : (
+            <span className="text-gray-400">{due ? 'Not paid yet' : '—'}</span>
+          )}
+        </Row>
+      </dl>
+    </section>
   );
 }
 
@@ -168,6 +215,9 @@ export default function LeaveFormView({ request, onClose }) {
             </dl>
           </section>
         )}
+
+        {((request.status === 'Approved' && request.leaveType === ALLOWANCE_LEAVE_TYPE) ||
+          request.allowance?.amount != null) && <FinanceSection allowance={request.allowance || {}} />}
 
         <div className="leave-print-hide flex justify-end gap-2">
           <button

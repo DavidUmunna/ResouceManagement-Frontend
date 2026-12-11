@@ -7,6 +7,15 @@ jest.mock('../src/services/leaveService', () => ({
   approveLeaveRequest: jest.fn(),
   rejectLeaveRequest:  jest.fn(),
   cancelLeaveRequest:  jest.fn(),
+  setAllowanceDue:     jest.fn(),
+}));
+
+// The panel asks the server which roles administer leave; answer as the backend does
+jest.mock('../src/services/rbac_service', () => ({
+  fetch_RBAC_leave: jest.fn(() => Promise.resolve({ data: { data: { LEAVE_ADMIN_ROLES: ['admin', 'global_admin', 'human_resources'] } } })),
+}));
+jest.mock('../src/services/userService', () => ({
+  get_all_users: jest.fn(() => Promise.resolve({ data: [] })),
 }));
 
 jest.mock('../src/components/usercontext', () => ({
@@ -22,7 +31,7 @@ jest.mock('../src/pages/Leave/AdminLeavePanel/EntitlementEditor', () => () => (
   <div data-testid="entitlement-editor">EntitlementEditor</div>
 ));
 
-import { getLeaveRequests, approveLeaveRequest, rejectLeaveRequest, cancelLeaveRequest } from '../src/services/leaveService';
+import { getLeaveRequests, approveLeaveRequest, rejectLeaveRequest, cancelLeaveRequest, setAllowanceDue } from '../src/services/leaveService';
 import { useUser } from '../src/components/usercontext';
 import { toast } from 'react-toastify';
 import axios from 'axios';
@@ -70,16 +79,17 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('AdminLeavePanel', () => {
-  it('shows access denied for non-admin users', () => {
+  it('shows access denied for non-admin users', async () => {
     useUser.mockReturnValue({ user: STAFF_USER });
     render(<AdminLeavePanel />);
-    expect(screen.getByText(/do not have permission/i)).toBeInTheDocument();
+    expect(await screen.findByText(/do not have permission/i)).toBeInTheDocument();
+    expect(getLeaveRequests).not.toHaveBeenCalled();
   });
 
   it('renders the page heading for admin', async () => {
     useUser.mockReturnValue({ user: ADMIN_USER });
     render(<AdminLeavePanel />);
-    expect(screen.getByText(/leave administration/i)).toBeInTheDocument();
+    expect(await screen.findByText(/leave administration/i)).toBeInTheDocument();
   });
 
   it('loads requests on mount for admin', async () => {
@@ -191,7 +201,171 @@ describe('AdminLeavePanel', () => {
   it('switches to Entitlements tab and renders EntitlementEditor', async () => {
     useUser.mockReturnValue({ user: ADMIN_USER });
     render(<AdminLeavePanel />);
-    fireEvent.click(screen.getByRole('button', { name: /entitlements/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /entitlements/i }));
     expect(screen.getByTestId('entitlement-editor')).toBeInTheDocument();
+  });
+});
+
+// HR/admin: "Leave Allowance Due" on approved Annual leave (Finance section of LF 01)
+describe('AdminLeavePanel — leave allowance button', () => {
+  const annual = (id, name, extra = {}) => ({
+    _id: id,
+    leaveType: 'Annual',
+    startDate: '2027-03-01T00:00:00.000Z',
+    endDate: '2027-03-05T00:00:00.000Z',
+    daysRequested: 5,
+    reason: 'Family trip',
+    status: 'Approved',
+    adminComment: '',
+    createdAt: '2027-02-01T00:00:00.000Z',
+    user: { _id: `u-${id}`, name },
+    ...extra,
+  });
+  const ME = { ...ADMIN_USER, userId: 'me' };
+  const rowOf = async (name) => (await screen.findByText(name)).closest('tr');
+
+  it('appears only on approved Annual leave, and not on your own', async () => {
+    getLeaveRequests.mockResolvedValue({
+      data: [
+        annual('a1', 'Approved Annual'),
+        annual('a2', 'Pending Annual', { status: 'Pending', stage: 'HR' }),
+        annual('a3', 'Approved Casual', { leaveType: 'Casual' }),
+        annual('a4', 'My Own Annual', { user: { _id: 'me', name: 'My Own Annual' } }),
+      ],
+    });
+    useUser.mockReturnValue({ user: ME });
+    render(<AdminLeavePanel />);
+
+    expect(within(await rowOf('Approved Annual')).getByRole('button', { name: 'Allowance' })).toBeInTheDocument();
+    for (const name of ['Pending Annual', 'Approved Casual', 'My Own Annual']) {
+      expect(within(await rowOf(name)).queryByRole('button', { name: /allowance/i })).not.toBeInTheDocument();
+    }
+  });
+
+  it('shows the amount once entered, and "Allowance paid" (no button) once Finance has paid', async () => {
+    getLeaveRequests.mockResolvedValue({
+      data: [
+        annual('a1', 'Entered', { allowance: { amount: 150000, paidAt: null } }),
+        annual('a2', 'Paid Already', { allowance: { amount: 90000, paidAt: '2027-02-25T00:00:00.000Z' } }),
+      ],
+    });
+    useUser.mockReturnValue({ user: ME });
+    render(<AdminLeavePanel />);
+
+    expect(within(await rowOf('Entered')).getByRole('button', { name: /allowance .*150,000\.00/i })).toBeInTheDocument();
+    const paid = await rowOf('Paid Already');
+    expect(within(paid).getByText('Allowance paid')).toBeInTheDocument();
+    expect(within(paid).queryByRole('button', { name: /allowance/i })).not.toBeInTheDocument();
+  });
+
+  it('entering an amount saves it, says so, and reloads the list', async () => {
+    getLeaveRequests.mockResolvedValue({ data: [annual('a1', 'Bola Ade')] });
+    setAllowanceDue.mockResolvedValue({ data: {} });
+    useUser.mockReturnValue({ user: ME });
+    render(<AdminLeavePanel />);
+
+    fireEvent.click(within(await rowOf('Bola Ade')).getByRole('button', { name: 'Allowance' }));
+    const dialog = screen.getByRole('dialog', { name: /leave allowance due/i });
+    fireEvent.change(within(dialog).getByLabelText(/amount/i), { target: { value: '150000' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(setAllowanceDue).toHaveBeenCalledWith('a1', 150000));
+    expect(toast.success).toHaveBeenCalledWith(expect.stringMatching(/150,000\.00.*Finance/));
+    await waitFor(() => expect(getLeaveRequests).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole('dialog', { name: /leave allowance due/i })).not.toBeInTheDocument();
+  });
+
+  it("keeps the dialog open with the server's reason when it is refused", async () => {
+    getLeaveRequests.mockResolvedValue({ data: [annual('a1', 'Bola Ade')] });
+    setAllowanceDue.mockRejectedValue({
+      response: { data: { message: 'Already given', detail: { reason: "This year's leave allowance is already on the 03 Feb 2027 leave." } } },
+    });
+    useUser.mockReturnValue({ user: ME });
+    render(<AdminLeavePanel />);
+
+    fireEvent.click(within(await rowOf('Bola Ade')).getByRole('button', { name: 'Allowance' }));
+    fireEvent.change(screen.getByLabelText(/amount/i), { target: { value: '5000' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/already on the 03 Feb 2027 leave/);
+    expect(screen.getByRole('dialog', { name: /leave allowance due/i })).toBeInTheDocument();
+    expect(getLeaveRequests).toHaveBeenCalledTimes(1);
+  });
+
+  it('can clear an amount that has not been paid', async () => {
+    getLeaveRequests.mockResolvedValue({ data: [annual('a1', 'Bola Ade', { allowance: { amount: 2000, paidAt: null } })] });
+    setAllowanceDue.mockResolvedValue({ data: {} });
+    useUser.mockReturnValue({ user: ME });
+    render(<AdminLeavePanel />);
+
+    fireEvent.click(within(await rowOf('Bola Ade')).getByRole('button', { name: /allowance/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Clear amount' }));
+
+    await waitFor(() => expect(setAllowanceDue).toHaveBeenCalledWith('a1', null));
+    expect(toast.success).toHaveBeenCalledWith('Leave allowance cleared');
+  });
+});
+
+describe('AdminLeavePanel — HR', () => {
+  const HR = { role: 'human_resources', name: 'HR Officer', userId: 'hr1' };
+  const req = (id, name, extra) => ({
+    _id: id, leaveType: 'Casual', daysRequested: 1, reason: 'Family matters',
+    startDate: '2027-03-01T00:00:00.000Z', endDate: '2027-03-01T00:00:00.000Z',
+    createdAt: '2027-02-01T00:00:00.000Z', adminComment: '', user: { _id: `u-${id}`, name }, ...extra,
+  });
+  const rowOf = async (name) => (await screen.findByText(name)).closest('tr');
+
+  it('can open the panel and load every request', async () => {
+    getLeaveRequests.mockResolvedValue({ data: [] });
+    useUser.mockReturnValue({ user: HR });
+    render(<AdminLeavePanel />);
+    expect(await screen.findByText(/leave administration/i)).toBeInTheDocument();
+    await waitFor(() => expect(getLeaveRequests).toHaveBeenCalled());
+  });
+
+  it('signs only the HR step; earlier steps say who they are waiting for', async () => {
+    getLeaveRequests.mockResolvedValue({
+      data: [
+        req('p1', 'At HR', { status: 'Pending', stage: 'HR' }),
+        req('p2', 'At Supervisor', { status: 'Pending', stage: 'SUPERVISOR' }),
+        req('p3', 'Old Request', { status: 'Pending', stage: null }), // from before the chain: HR's
+      ],
+    });
+    useUser.mockReturnValue({ user: HR });
+    render(<AdminLeavePanel />);
+
+    expect(within(await rowOf('At HR')).getByRole('button', { name: 'Approve' })).toBeInTheDocument();
+    expect(within(await rowOf('Old Request')).getByRole('button', { name: 'Approve' })).toBeInTheDocument();
+    const early = await rowOf('At Supervisor');
+    expect(within(early).queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
+    expect(within(early).queryByRole('button', { name: 'Reject' })).not.toBeInTheDocument();
+    expect(within(early).getByText(/waiting for supervisor/i)).toBeInTheDocument();
+  });
+
+  it('has no Cancel or Delete (admins only), but does get the Allowance button', async () => {
+    getLeaveRequests.mockResolvedValue({ data: [req('a1', 'Approved Annual', { status: 'Approved', leaveType: 'Annual' })] });
+    useUser.mockReturnValue({ user: HR });
+    render(<AdminLeavePanel />);
+
+    const row = await rowOf('Approved Annual');
+    expect(within(row).queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument();
+    expect(within(row).queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument();
+    expect(within(row).getByRole('button', { name: 'Allowance' })).toBeInTheDocument();
+  });
+
+  it('admins still get every button at every step', async () => {
+    getLeaveRequests.mockResolvedValue({
+      data: [
+        req('p2', 'At Supervisor', { status: 'Pending', stage: 'SUPERVISOR' }),
+        req('a1', 'Approved One', { status: 'Approved' }),
+      ],
+    });
+    useUser.mockReturnValue({ user: { ...ADMIN_USER, userId: 'adm' } });
+    render(<AdminLeavePanel />);
+
+    expect(within(await rowOf('At Supervisor')).getByRole('button', { name: 'Approve' })).toBeInTheDocument();
+    const approved = await rowOf('Approved One');
+    expect(within(approved).getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
+    expect(within(approved).getByRole('button', { name: 'Delete' })).toBeInTheDocument();
   });
 });

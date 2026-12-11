@@ -56,9 +56,28 @@ export const STAGE_LABELS = {
   MD: 'Managing Director',
   HR: 'Human Resources',
 };
+// Who can sign `stage` of a pending request, as the server sends it: "Jane Doe" or
+// "A, B +2 more". '' when the server didn't say; 'not set' when nobody holds the step
+// (an admin can sign on their behalf).
+const MAX_NAMES = 2;
+export const approverNames = (request, stage) => {
+  const names = request?.approvers?.[stage];
+  if (!Array.isArray(names)) return '';
+  if (!names.length) return 'not set';
+  const shown = names.slice(0, MAX_NAMES).join(', ');
+  return names.length > MAX_NAMES ? `${shown} +${names.length - MAX_NAMES} more` : shown;
+};
+
+// "Head of Department (Jane Doe)": a step's label with who can sign it, when known.
+export const stageWithNames = (request, stage) => {
+  const names = approverNames(request, stage);
+  return names ? `${STAGE_LABELS[stage]} (${names})` : STAGE_LABELS[stage];
+};
+
+// The step a pending request is waiting for, with its approvers' names.
 // Requests from before the chain have no stage; HR decides them.
 export const stageLabel = (request) =>
-  request?.status === 'Pending' ? STAGE_LABELS[request.stage || 'HR'] : null;
+  request?.status === 'Pending' ? stageWithNames(request, request.stage || 'HR') : null;
 
 // Planned leave should be applied for at least 2 weeks ahead (warned, not blocked)
 export const NOTICE_DAYS = 14;
@@ -98,3 +117,23 @@ export function nextWorkingDay(date) {
 
 export const fmtDate = (d) =>
   d ? new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
+
+// ── Leave allowance (Finance section of LF 01) ───────────────────────────────
+// HR enters "Leave Allowance Due" on an approved Annual leave, once per employee per year;
+// Finance records "Leave Allowance Paid". Must match the backend's leave.constants.js.
+export const ALLOWANCE_LEAVE_TYPE = 'Annual';
+export const FINANCE_ROLES = ['Accountant', 'Financial_manager'];
+export const HR_ROLES = ['human_resources'];
+export const LEAVE_ADMIN_ROLES = ['admin', 'global_admin'];
+
+export const isFinanceRole = (role) => FINANCE_ROLES.includes(role);
+// Who sees the "Leave Allowances" tab: Finance, HR and admins
+export const canSeeAllowances = (role) =>
+  isFinanceRole(role) || HR_ROLES.includes(role) || LEAVE_ADMIN_ROLES.includes(role);
+// Who enters the amount due: HR, or an admin
+export const canEnterAllowance = (role) => HR_ROLES.includes(role) || LEAVE_ADMIN_ROLES.includes(role);
+// Who records payment: Finance, or an admin on Finance's behalf
+export const canPayAllowance = (role) => isFinanceRole(role) || LEAVE_ADMIN_ROLES.includes(role);
+
+const NAIRA = new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN' });
+export const fmtNaira = (n) => (n === null || n === undefined ? '—' : NAIRA.format(n));

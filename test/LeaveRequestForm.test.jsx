@@ -8,8 +8,8 @@ const FUTURE_START = '2027-09-06';
 const FUTURE_END   = '2027-09-10';
 
 const COLLEAGUES = [
-  { _id: 'sup1', name: 'Bayo Sup', position: 'Lead' },
-  { _id: 'rel1', name: 'Chioma Rel', Department: 'PVT' },
+  { _id: 'sup1', name: 'Bayo Sup', position: 'Lead', canSupervise: true },
+  { _id: 'rel1', name: 'Chioma Rel', Department: 'PVT', canSupervise: false },
 ];
 
 const BALANCE = {
@@ -40,12 +40,12 @@ function weekdayInDays(n) {
 const renderForm = (props = {}) =>
   render(<LeaveRequestForm onSubmit={jest.fn()} loading={false} colleagues={COLLEAGUES} {...props} />);
 
-function fillValid({ type = 'Casual', start = FUTURE_START, end = FUTURE_END } = {}) {
+function fillValid({ type = 'Casual', start = FUTURE_START, end = FUTURE_END, supervisor = 'sup1' } = {}) {
   fireEvent.change(screen.getByLabelText(/leave type/i), { target: { value: type } });
   fireEvent.change(screen.getByLabelText(/start date/i), { target: { value: start } });
   fireEvent.change(screen.getByLabelText(/end date/i),   { target: { value: end } });
   fireEvent.change(screen.getByLabelText(/reason/i),     { target: { value: 'Medical appointment and recovery' } });
-  fireEvent.change(screen.getByLabelText(/^supervisor$/i), { target: { value: 'sup1' } });
+  if (supervisor) fireEvent.change(screen.getByLabelText(/^supervisor/i), { target: { value: supervisor } });
   fireEvent.change(screen.getByLabelText(/address while on leave/i), { target: { value: '1 Main Rd, Lagos' } });
   fireEvent.click(screen.getByRole('checkbox', { name: /condition of employment/i }));
 }
@@ -60,7 +60,7 @@ describe('LeaveRequestForm (LF 01)', () => {
     expect(screen.getByLabelText(/start date/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/end date/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/reason/i)).toBeInTheDocument();
-    expect(screen.getByLabelText(/^supervisor$/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/^supervisor/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/reliever/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/address while on leave/i)).toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: /halden condition of employment/i })).toBeInTheDocument();
@@ -78,11 +78,17 @@ describe('LeaveRequestForm (LF 01)', () => {
     expect(options).not.toContain('Sick');
   });
 
-  it('lists colleagues as supervisor and reliever choices', () => {
+  it('offers only managers, supervisors and admins as supervisor, and anyone as reliever', () => {
     renderForm();
     const names = (label) => Array.from(screen.getByLabelText(label).options).map((o) => o.textContent);
-    expect(names(/^supervisor$/i)).toEqual(['— choose your supervisor —', 'Bayo Sup — Lead', 'Chioma Rel — PVT']);
-    expect(names(/reliever/i)[0]).toBe('— no reliever —');
+    expect(names(/^supervisor/i)).toEqual(['— no supervisor —', 'Bayo Sup — Lead']);
+    expect(names(/reliever/i)).toEqual(['— no reliever —', 'Bayo Sup — Lead', 'Chioma Rel — PVT']);
+    expect(screen.getByText(/leave blank to send it straight to your head of department/i)).toBeInTheDocument();
+  });
+
+  it('has an empty supervisor list when nobody can supervise (e.g. an older server)', () => {
+    renderForm({ colleagues: COLLEAGUES.map(({ canSupervise, ...p }) => p) });
+    expect(screen.getByLabelText(/^supervisor/i).options).toHaveLength(1);
   });
 
   it('shows the employee details and the figures for the chosen leave type', () => {
@@ -175,14 +181,14 @@ describe('LeaveRequestForm (LF 01)', () => {
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 
-  it('requires a supervisor, an address and the declaration', async () => {
+  it('requires an address and the declaration, but not a supervisor', async () => {
     const onSubmit = jest.fn();
     renderForm({ onSubmit });
     fireEvent.change(screen.getByLabelText(/reason/i), { target: { value: 'Medical appointment and recovery' } });
     fireEvent.submit(document.querySelector('form'));
 
-    await waitFor(() => expect(screen.getByText(/they approve first/i)).toBeInTheDocument());
-    expect(screen.getByText(/where you can be reached/i)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText(/where you can be reached/i)).toBeInTheDocument());
+    expect(screen.queryByText(/choose your supervisor/i)).not.toBeInTheDocument();
     expect(screen.getByText(/confirm the declaration/i)).toBeInTheDocument();
     expect(onSubmit).not.toHaveBeenCalled();
   });
@@ -254,6 +260,24 @@ describe('LeaveRequestForm (LF 01)', () => {
     );
   });
 
+  it('submits without a supervisor (the form goes to the head of department)', async () => {
+    const onSubmit = jest.fn().mockResolvedValue();
+    renderForm({ onSubmit });
+    fillValid({ supervisor: null });
+    fireEvent.change(screen.getByLabelText(/reliever/i), { target: { value: 'rel1' } });
+    fireEvent.submit(document.querySelector('form'));
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+    expect(onSubmit.mock.calls[0][0]).not.toHaveProperty('supervisor');
+    expect(onSubmit.mock.calls[0][0].reliever).toBe('rel1');
+  });
+
+  it('switches the hint once a supervisor is chosen', () => {
+    renderForm();
+    fireEvent.change(screen.getByLabelText(/^supervisor/i), { target: { value: 'sup1' } });
+    expect(screen.getByText(/they approve first/i)).toBeInTheDocument();
+  });
+
   it('leaves the reliever out when none is chosen', async () => {
     const onSubmit = jest.fn().mockResolvedValue();
     renderForm({ onSubmit });
@@ -271,7 +295,7 @@ describe('LeaveRequestForm (LF 01)', () => {
     fireEvent.submit(document.querySelector('form'));
 
     await waitFor(() => expect(screen.getByLabelText(/reason/i)).toHaveValue(''));
-    expect(screen.getByLabelText(/^supervisor$/i)).toHaveValue('');
+    expect(screen.getByLabelText(/^supervisor/i)).toHaveValue('');
     expect(screen.getByRole('checkbox', { name: /condition of employment/i })).not.toBeChecked();
   });
 
@@ -291,7 +315,7 @@ describe('LeaveRequestForm (LF 01)', () => {
   it('disables the inputs when loading', () => {
     renderForm({ loading: true });
     expect(screen.getByLabelText(/leave type/i)).toBeDisabled();
-    expect(screen.getByLabelText(/^supervisor$/i)).toBeDisabled();
+    expect(screen.getByLabelText(/^supervisor/i)).toBeDisabled();
   });
 
   describe('serverError prop', () => {

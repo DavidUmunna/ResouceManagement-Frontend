@@ -1,4 +1,4 @@
-import { defaultStaffId, staffDetails } from '../src/constants/leave';
+import { defaultStaffId, staffDetails, stageLabel, approverNames, stageWithNames } from '../src/constants/leave';
 
 describe('defaultStaffId', () => {
   it('takes the first 5 digits of the user ID, skipping letters', () => {
@@ -23,5 +23,35 @@ describe('staffDetails', () => {
       staffDetails({ _id: '6a1d7bba657be11734081ddd', role: 'Waste Management Supervisor', createdAt: '2025-01-02' })
     ).toEqual({ staffId: '61765', position: 'Waste Management Supervisor', joiningDate: '2025-01-02' });
     expect(staffDetails({ role: 'PVT_manager' }).position).toBe('PVT manager');
+  });
+});
+
+describe('approver names on steps', () => {
+  const approvers = {
+    SUPERVISOR: ['Bayo Sup'],
+    HOD: ['Jane Head'],
+    MD: [],
+    HR: ['Ada HR', 'Bola HR', 'Chi HR', 'Dayo HR'],
+  };
+  const pending = (stage) => ({ status: 'Pending', stage, approvers });
+
+  it('puts the head of department next to the step it is waiting for', () => {
+    expect(stageLabel(pending('HOD'))).toBe('Head of Department (Jane Head)');
+  });
+
+  it('shortens long lists and says when nobody holds the step', () => {
+    expect(stageLabel(pending('HR'))).toBe('Human Resources (Ada HR, Bola HR +2 more)');
+    expect(stageLabel(pending('MD'))).toBe('Managing Director (not set)');
+    expect(stageLabel(pending(null))).toBe('Human Resources (Ada HR, Bola HR +2 more)');
+  });
+
+  it('falls back to the plain label when the server sent no names', () => {
+    expect(stageLabel({ status: 'Pending', stage: 'HOD' })).toBe('Head of Department');
+    expect(approverNames({ status: 'Pending' }, 'HOD')).toBe('');
+    expect(stageWithNames({}, 'MD')).toBe('Managing Director');
+  });
+
+  it('is null for requests that are not pending', () => {
+    expect(stageLabel({ status: 'Approved', stage: null, approvers: null })).toBeNull();
   });
 });

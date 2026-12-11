@@ -32,7 +32,7 @@ export const DeleteConfirmationModal = ({
                 <FiAlertTriangle className="h-6 w-6 text-red-600" />
               </div>
               <h3 className="text-lg font-semibold text-gray-900">
-                Delete Order
+                Delete Request
               </h3>
             </div>
             <button
@@ -46,8 +46,8 @@ export const DeleteConfirmationModal = ({
           {/* Body */}
           <div className="p-6">
             <p className="text-gray-700">
-              Are you sure you want to delete this order? This action cannot be undone 
-              and all order data will be permanently removed.
+              Are you sure you want to delete this request? This action cannot be undone 
+              and all request data will be permanently removed.
             </p>
           </div>
 
@@ -65,7 +65,7 @@ export const DeleteConfirmationModal = ({
             >
               <div className="flex items-center gap-2">
                 <FiTrash2 className="h-4 w-4" />
-                Delete Order
+                Delete Request 
               </div>
             </button>
           </div>

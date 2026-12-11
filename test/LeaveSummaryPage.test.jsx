@@ -7,6 +7,11 @@ jest.mock('../src/services/leaveService', () => ({
   getUserBalance:   jest.fn(),
 }));
 
+// The page asks the server who may see the summary; answer as the backend does
+jest.mock('../src/services/rbac_service', () => ({
+  fetch_RBAC_leave: jest.fn(() => Promise.resolve({ data: { data: { LEAVE_SUMMARY_ROLES: ['Director', 'global_admin'] } } })),
+}));
+
 jest.mock('../src/components/usercontext', () => ({
   useUser: jest.fn(),
 }));
@@ -36,7 +41,7 @@ const MOCK_REQUESTS = [
     user: { _id: 'u1', name: 'Alice Johnson' },
   },
   {
-    _id: 'r2', leaveType: 'Sick', daysRequested: 2, status: 'Approved',
+    _id: 'r2', leaveType: 'Casual', daysRequested: 2, status: 'Approved',
     startDate: '2026-06-10T00:00:00.000Z', endDate: '2026-06-11T00:00:00.000Z',
     user: { _id: 'u2', name: 'Bob Smith' },
   },
@@ -63,22 +68,22 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('LeaveSummaryPage', () => {
-  it('shows access denied for non-Director / non-global_admin users', () => {
+  it('shows access denied for non-Director / non-global_admin users', async () => {
     useUser.mockReturnValue({ user: STAFF });
     render(<LeaveSummaryPage />);
-    expect(screen.getByText(/do not have permission/i)).toBeInTheDocument();
+    expect(await screen.findByText(/do not have permission/i)).toBeInTheDocument();
   });
 
   it('renders the page for Director role', async () => {
     useUser.mockReturnValue({ user: DIRECTOR });
     render(<LeaveSummaryPage />);
-    expect(screen.getByText(/leave summary/i)).toBeInTheDocument();
+    expect(await screen.findByText(/leave summary/i)).toBeInTheDocument();
   });
 
   it('renders the page for global_admin role', async () => {
     useUser.mockReturnValue({ user: GADMIN });
     render(<LeaveSummaryPage />);
-    expect(screen.getByText(/leave summary/i)).toBeInTheDocument();
+    expect(await screen.findByText(/leave summary/i)).toBeInTheDocument();
   });
 
   it('fetches users and requests on mount', async () => {
@@ -180,19 +185,19 @@ describe('LeaveSummaryPage', () => {
     useUser.mockReturnValue({ user: DIRECTOR });
     render(<LeaveSummaryPage />);
     await waitFor(() => screen.getByText('All Requests'));
-    // Click "Sick" type filter — only Bob's Approved request remains
-    fireEvent.click(screen.getByRole('button', { name: /^sick \(/i }));
+    // Click "Casual" type filter — only Bob's Approved request remains
+    fireEvent.click(screen.getByRole('button', { name: /^casual \(/i }));
     const reqTable = screen.getByTestId('requests-table');
     await waitFor(() => expect(within(reqTable).queryByText('Pending')).not.toBeInTheDocument());
     expect(within(reqTable).getByText('Approved')).toBeInTheDocument();
   });
 
-  it('shows 5 loading skeletons while data is loading', () => {
+  it('shows 5 loading skeletons while data is loading', async () => {
     useUser.mockReturnValue({ user: DIRECTOR });
-    // Make requests hang so loading state persists
+    // Make requests hang so loading state persists (after the access check)
     axios.get.mockReturnValue(new Promise(() => {}));
     const { container } = render(<LeaveSummaryPage />);
-    expect(container.querySelectorAll('.animate-pulse')).toHaveLength(5);
+    await waitFor(() => expect(container.querySelectorAll('.animate-pulse')).toHaveLength(5));
   });
 
   it('shows error toast when data load fails', async () => {

@@ -54,6 +54,16 @@ describe('MyLeaveRequests — approval step (LF 01)', () => {
     expect(screen.getByText('Short notice')).toBeInTheDocument();
   });
 
+  it('names the head of department the request is waiting for', () => {
+    const request = {
+      ...REQUESTS[0],
+      stage: 'HOD',
+      approvers: { SUPERVISOR: [], HOD: ['Jane Head'], MD: ['The MD'], HR: ['Ada HR'] },
+    };
+    render(<MyLeaveRequests requests={[request]} loading={false} onCancel={jest.fn()} />);
+    expect(screen.getByText('Head of Department (Jane Head)')).toBeInTheDocument();
+  });
+
   it('treats an old pending request with no step as waiting for HR', () => {
     render(<MyLeaveRequests requests={[REQUESTS[0]]} loading={false} onCancel={jest.fn()} />);
     expect(screen.getByText('Human Resources')).toBeInTheDocument();

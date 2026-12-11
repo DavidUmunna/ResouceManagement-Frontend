@@ -10,13 +10,15 @@ import {
   cancelLeaveRequest,
   deleteLeaveRequest,
   exportLeaveRequests,
+  setAllowanceDue,
 } from '../../../services/leaveService';
 import ActionModal from './ActionModal';
+import AllowanceDueModal from './AllowanceDueModal';
 import EntitlementEditor from './EntitlementEditor';
 import InfoModal from '../../../components/InfoModal';
 import { DeleteConfirmationModal } from '../../../components/DeleteConfirmationModal';
 import { fetch_RBAC_leave } from '../../../services/rbac_service';
-import { LEAVE_TYPES, stageLabel } from '../../../constants/leave';
+import { LEAVE_TYPES, stageLabel, ALLOWANCE_LEAVE_TYPE, fmtNaira, LEAVE_ADMIN_ROLES } from '../../../constants/leave';
 import LeaveFormView from '../LeaveFormView';
 
 const STATUSES    = ['Pending', 'Approved', 'Rejected', 'Cancelled'];
@@ -27,10 +29,12 @@ const ADMIN_INSTRUCTIONS = [
     items: [
       'Use the search bar to filter by employee name, leave type, status, or date range, then click "Search".',
       'Each request follows form LF 01: Supervisor → Head of Department → Managing Director → HR. The "Step" column shows whose signature it is waiting for.',
-      'Those approvers sign from their own "To Approve" tab on the Leave page. As an admin you can sign any step on their behalf (recorded as "on behalf") — for example when a department has no head set.',
+      'Those approvers sign from their own "To Approve" tab on the Leave page. Admins can sign any step on their behalf (recorded as "on behalf") — for example when a department has no head set. HR signs the HR step here or from "To Approve".',
+      'HR can see every request, export them and manage entitlements. Cancelling approved leave and deleting records are for admins only.',
       'Approve moves the request to the next step; only the HR step takes the days off the balance. Reject (with a reason) ends the request at any step.',
       'Click "View form" to see or print the whole form with every signature.',
       'Approved requests can be cancelled by clicking the "Cancel" button on that row.',
+      'Leave allowance: on an approved Annual leave, click "Allowance" to enter the amount due. It is paid once a year per employee; Finance records the payment under "Leave Allowances" on the Leave page. You can change or clear it until it is paid.',
     ],
   },
   {
@@ -73,6 +77,9 @@ export default function AdminLeavePanel() {
   const [showInfo, setShowInfo] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [viewing, setViewing] = useState(null);
+  const [allowanceTarget, setAllowanceTarget] = useState(null);
+  const [allowanceBusy, setAllowanceBusy] = useState(false);
+  const [allowanceError, setAllowanceError] = useState(null);
   const [adminRoles, setAdminRoles] = useState(null);
 
   // RBAC is the source of truth for who may administer leave
@@ -87,6 +94,28 @@ export default function AdminLeavePanel() {
   // Nobody approves their own leave (the server refuses it too), so hide the buttons on it
   const myId = user?.userId || user?._id;
   const isOwnRequest = (r) => Boolean(myId) && String(r.user?._id || r.user) === String(myId);
+
+  // HR uses this panel too, but only admins sign other people's steps (on their behalf),
+  // cancel approved leave or delete records. HR signs only the HR step. The server enforces this.
+  const isFullAdmin = LEAVE_ADMIN_ROLES.includes(user?.role);
+  const canSign = (r) => isFullAdmin || !r.stage || r.stage === 'HR';
+
+  // HR: "Leave Allowance Due" (null clears it)
+  const saveAllowance = async (amount) => {
+    setAllowanceBusy(true);
+    setAllowanceError(null);
+    try {
+      await setAllowanceDue(allowanceTarget._id, amount);
+      toast.success(amount === null ? 'Leave allowance cleared' : `Leave allowance of ${fmtNaira(amount)} sent to Finance`);
+      setAllowanceTarget(null);
+      loadRequests({ ...search, page, limit: meta.limit });
+    } catch (err) {
+      const body = err?.response?.data;
+      setAllowanceError(body?.detail?.reason || body?.message || body?.errors?.[0] || 'Failed to save the leave allowance');
+    } finally {
+      setAllowanceBusy(false);
+    }
+  };
 
   const rolesLoaded = Array.isArray(adminRoles);
   const isAdmin = rolesLoaded && adminRoles.includes(user?.role);
@@ -418,7 +447,12 @@ export default function AdminLeavePanel() {
                               Your request — someone else must approve it
                             </span>
                           )}
-                          {r.status === 'Pending' && !isOwnRequest(r) && (
+                          {r.status === 'Pending' && !isOwnRequest(r) && !canSign(r) && (
+                            <span className="block text-xs text-gray-400 italic">
+                              Waiting for {stageLabel(r) || 'an earlier step'}
+                            </span>
+                          )}
+                          {r.status === 'Pending' && !isOwnRequest(r) && canSign(r) && (
                             <div className="flex gap-2">
                               <button
                                 onClick={() => setModal({ request: r, action: 'approve' })}
@@ -434,7 +468,21 @@ export default function AdminLeavePanel() {
                               </button>
                             </div>
                           )}
-                          {r.status === 'Approved' && (
+                          {r.status === 'Approved' && r.leaveType === ALLOWANCE_LEAVE_TYPE && !isOwnRequest(r) && (
+                            r.allowance?.paidAt ? (
+                              <span className="text-xs px-2.5 py-1 rounded bg-emerald-50 text-emerald-700 font-medium">
+                                Allowance paid
+                              </span>
+                            ) : (
+                              <button
+                                onClick={() => { setAllowanceError(null); setAllowanceTarget(r); }}
+                                className="text-xs px-2.5 py-1 rounded bg-amber-100 text-amber-800 hover:bg-amber-200 font-medium transition"
+                              >
+                                {r.allowance?.amount != null ? `Allowance ${fmtNaira(r.allowance.amount)}` : 'Allowance'}
+                              </button>
+                            )
+                          )}
+                          {r.status === 'Approved' && isFullAdmin && (
                             <button
                               onClick={() => handleCancel(r._id)}
                               className="text-xs px-2.5 py-1 rounded bg-gray-100 text-gray-600 hover:bg-gray-200 font-medium transition"
@@ -445,12 +493,14 @@ export default function AdminLeavePanel() {
                           {r.status !== 'Pending' && r.status !== 'Approved' && r.adminComment && (
                             <span className="text-xs text-gray-400 italic">{r.adminComment}</span>
                           )}
-                          <button
-                            onClick={() => setDeleteTarget(r)}
-                            className="text-xs px-2.5 py-1 rounded bg-red-50 text-red-600 hover:bg-red-100 font-medium transition"
-                          >
-                            Delete
-                          </button>
+                          {isFullAdmin && (
+                            <button
+                              onClick={() => setDeleteTarget(r)}
+                              className="text-xs px-2.5 py-1 rounded bg-red-50 text-red-600 hover:bg-red-100 font-medium transition"
+                            >
+                              Delete
+                            </button>
+                          )}
                         </td>
                       </tr>
                     ))}
@@ -484,6 +534,15 @@ export default function AdminLeavePanel() {
       )}
 
       {viewing && <LeaveFormView request={viewing} onClose={() => setViewing(null)} />}
+      {allowanceTarget && (
+        <AllowanceDueModal
+          request={allowanceTarget}
+          busy={allowanceBusy}
+          error={allowanceError}
+          onSave={saveAllowance}
+          onClose={() => setAllowanceTarget(null)}
+        />
+      )}
 
       {deleteTarget && (
         <DeleteConfirmationModal

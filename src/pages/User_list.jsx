@@ -1,4 +1,5 @@
 import * as Sentry from "@sentry/react";
+import { USER_LEVELS, userLevelLabel } from '../constants/userLevels';
 import { useEffect, useState, useCallback } from "react";
 import { get_users, deleteUser, updateUser } from "../services/userService";
 import { motion, AnimatePresence } from "framer-motion";
@@ -62,7 +63,7 @@ export default function UserList() {
   const [ALLROLES, setAllRoles]       = useState([]);
   const [editForm, setEditForm]       = useState({
     name: '', Department: '', canApprove: false,
-    role: '', password: '', WorkStatus: '', email: '',
+    role: '', password: '', WorkStatus: '', email: '', level: '',
   });
   const [openAddUser, setOpenAddUser]     = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
@@ -118,6 +119,7 @@ export default function UserList() {
       Department: user.Department  || '',
       role:       user.role        || '',
       WorkStatus: user.WorkStatus  || '',
+      level:      user.level       || '',
       canApprove: user.canApprove  || false,
       password:   '',
     });
@@ -189,6 +191,13 @@ export default function UserList() {
                 <select name="role" value={editForm.role} onChange={handleInputChange} className={fieldClass} required>
                   <option value="">Select Role</option>
                   {ALLROLES.map(r => <option key={r} value={r}>{r}</option>)}
+                </select>
+              </div>
+              <div>
+                <label htmlFor="edit-user-level" className="block text-sm font-medium text-gray-700 mb-1">Level</label>
+                <select id="edit-user-level" name="level" value={editForm.level} onChange={handleInputChange} className={fieldClass}>
+                  <option value="">Not set</option>
+                  {USER_LEVELS.map(l => <option key={l.value} value={l.value}>{l.label}</option>)}
                 </select>
               </div>
               <div>
@@ -362,6 +371,11 @@ export default function UserList() {
                           {person.role && (
                             <span className="text-xs px-2 py-0.5 bg-gray-100 text-gray-700 rounded-full">
                               {person.role}
+                            </span>
+                          )}
+                          {person.level && (
+                            <span className="text-xs px-2 py-0.5 bg-indigo-50 text-indigo-700 rounded-full font-medium">
+                              {userLevelLabel(person.level) || person.level}
                             </span>
                           )}
                           {person.WorkStatus && (

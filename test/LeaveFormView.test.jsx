@@ -27,6 +27,37 @@ const signature = (stage, decision, extra = {}) => ({
 const stepText = (label) => screen.getByText(new RegExp(`^${label}`)).closest('li');
 
 describe('LeaveFormView', () => {
+  it('names who each remaining step is waiting for, and who signed the finished ones', () => {
+    const request = {
+      ...BASE,
+      status: 'Pending',
+      stage: 'HOD',
+      approvals: [signature('SUPERVISOR', 'Approved', { byName: 'Bayo Sup' })],
+      approvers: { SUPERVISOR: ['Bayo Sup'], HOD: ['Jane Head'], MD: ['The MD'], HR: ['Ada HR'] },
+    };
+    render(<LeaveFormView request={request} onClose={jest.fn()} />);
+
+    expect(screen.getByText(/waiting for: head of department \(jane head\)/i)).toBeInTheDocument();
+    expect(within(stepText('Head of Department \\(Jane Head\\)')).getByText(/waiting for decision/i)).toBeInTheDocument();
+    expect(screen.getByText('Managing Director (The MD)')).toBeInTheDocument();
+    expect(screen.getByText('Human Resources (Ada HR)')).toBeInTheDocument();
+    expect(within(stepText('Supervisor \\(Bayo Sup\\)')).getByText(/by Bayo Sup/)).toBeInTheDocument();
+  });
+
+  it('does not list approvers once the request is decided', () => {
+    const request = {
+      ...BASE,
+      status: 'Approved',
+      stage: null,
+      approvals: [signature('SUPERVISOR', 'Approved', { byName: 'Bayo Sup' })],
+      approvers: null,
+    };
+    render(<LeaveFormView request={request} onClose={jest.fn()} />);
+
+    expect(screen.queryByText(/waiting for:/i)).not.toBeInTheDocument();
+    expect(screen.getByText('Head of Department')).toBeInTheDocument();
+  });
+
   it('shows the employee, leave details and declaration as on form LF 01', () => {
     render(<LeaveFormView request={{ ...BASE, status: 'Pending', stage: 'SUPERVISOR', approvals: [] }} onClose={jest.fn()} />);
 

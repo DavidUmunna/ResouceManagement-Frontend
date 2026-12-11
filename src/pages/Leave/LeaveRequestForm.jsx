@@ -83,8 +83,8 @@ export default function LeaveRequestForm({ onSubmit, loading, serverError, balan
     }
     if (!form.reason.trim() || form.reason.trim().length < 10)
       e.reason = 'Please provide a reason (at least 10 characters)';
-    if (!form.supervisor) e.supervisor = 'Choose your supervisor — they approve first';
-    if (form.reliever && form.reliever === form.supervisor) {
+    // Supervisor is optional: without one the form goes straight to the head of department
+    if (form.reliever && form.supervisor && form.reliever === form.supervisor) {
       e.reliever = 'Your reliever should be someone other than your supervisor';
     }
     if (!form.leaveAddress.trim()) e.leaveAddress = 'Tell us where you can be reached while on leave';
@@ -107,10 +107,10 @@ export default function LeaveRequestForm({ onSubmit, loading, serverError, balan
       startDate: form.startDate,
       endDate: form.endDate,
       reason: form.reason.trim(),
-      supervisor: form.supervisor,
       leaveAddress: form.leaveAddress.trim(),
       declaration: true,
     };
+    if (form.supervisor) payload.supervisor = form.supervisor;
     if (form.reliever) payload.reliever = form.reliever;
     const success = await onSubmit(payload);
     if (success) {
@@ -139,7 +139,11 @@ export default function LeaveRequestForm({ onSubmit, loading, serverError, balan
     </div>
   );
 
-  const personSelect = (label, name, placeholder) => (
+  // Only managers, supervisors and admins can be the supervisor (the server enforces the same rule);
+  // anyone can be the reliever.
+  const supervisors = colleagues.filter((p) => p.canSupervise);
+
+  const personSelect = (label, name, placeholder, people = colleagues, hint = null) => (
     <div>
       <label htmlFor={name} className="block text-sm font-medium text-gray-700 mb-1">{label}</label>
       <select
@@ -151,10 +155,11 @@ export default function LeaveRequestForm({ onSubmit, loading, serverError, balan
         className={inputClass(errors[name])}
       >
         <option value="">{placeholder}</option>
-        {colleagues.map((p) => (
+        {people.map((p) => (
           <option key={p._id} value={p._id}>{personLabel(p)}</option>
         ))}
       </select>
+      {hint && !errors[name] && <p className="text-xs text-gray-500 mt-1">{hint}</p>}
       {error(name)}
     </div>
   );
@@ -243,7 +248,15 @@ export default function LeaveRequestForm({ onSubmit, loading, serverError, balan
       </Section>
 
       <Section title="While you are away">
-        {personSelect('Supervisor', 'supervisor', '— choose your supervisor —')}
+        {personSelect(
+          'Supervisor (optional)',
+          'supervisor',
+          '— no supervisor —',
+          supervisors,
+          form.supervisor
+            ? 'Managers, supervisors and admins only. They approve first.'
+            : 'Managers, supervisors and admins only. Leave blank to send it straight to your head of department.',
+        )}
         {personSelect('Reliever (optional)', 'reliever', '— no reliever —')}
         <div>
           <label htmlFor="leaveAddress" className="block text-sm font-medium text-gray-700 mb-1">
@@ -278,7 +291,7 @@ export default function LeaveRequestForm({ onSubmit, loading, serverError, balan
         </label>
         {error('declaration')}
         <p className="text-xs text-gray-500 mt-2">
-          Your form goes to your supervisor, then your head of department, the Managing Director and HR.
+          Your form goes to your supervisor (if you chose one), then your head of department, the Managing Director and HR.
           Days come off your balance when HR confirms.
         </p>
       </div>
