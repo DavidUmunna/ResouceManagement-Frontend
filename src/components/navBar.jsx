@@ -36,7 +36,30 @@ export default function Navbar() {
   const location = useLocation();
   const navigate = useNavigate();
   const sidebarRef=useRef(null);
+  const sidebarToggleRef = useRef(null);
   const [notificationToast, setNotificationToast] = useState(null);
+
+  // Close the sidebar on a click/tap outside it or on Escape. Clicks on the toggle button
+  // are left to its own handler, otherwise it would close and immediately reopen.
+  useEffect(() => {
+    if (!isSidebarOpen) return undefined;
+    const handlePointer = (event) => {
+      if (sidebarRef.current?.contains(event.target)) return;
+      if (sidebarToggleRef.current?.contains(event.target)) return;
+      setIsSidebarOpen(false);
+    };
+    const handleKey = (event) => {
+      if (event.key === 'Escape') setIsSidebarOpen(false);
+    };
+    document.addEventListener('mousedown', handlePointer);
+    document.addEventListener('touchstart', handlePointer);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handlePointer);
+      document.removeEventListener('touchstart', handlePointer);
+      document.removeEventListener('keydown', handleKey);
+    };
+  }, [isSidebarOpen]);
 
   const handleEnableNotifications = async () => {
     try {
@@ -112,6 +135,7 @@ export default function Navbar() {
                 <div className="flex items-center">
                   {/* Sidebar toggle */}
                   <button
+                    ref={sidebarToggleRef}
                     onClick={() => setIsSidebarOpen(!isSidebarOpen)}
                     className="p-2 text-gray-400 hover:text-white mr-2"
                     aria-label="Toggle sidebar"

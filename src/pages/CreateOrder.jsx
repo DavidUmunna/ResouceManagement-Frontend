@@ -190,6 +190,10 @@ const CreateOrder = () => {
         const freshKey = newIdempotencyKey();
         setIdempotencyKey(freshKey);
         return runSubmission({ payload, files: attachments, key: freshKey, confirmDuplicate, retriedKey: true });
+      } else if (result.status === "no_approvers") {
+        // Nothing was created; the form is kept so it can be resubmitted once an approver is available.
+        setIdempotencyKey(newIdempotencyKey());
+        setError(result.message || "No one is available to approve this request. Please contact an administrator.");
       } else {
         setError("The request could not be submitted. Please try again.");
       }

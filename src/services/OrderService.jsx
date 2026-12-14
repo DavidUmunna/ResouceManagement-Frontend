@@ -105,6 +105,8 @@ const toDedupeResult = (status, data) => {
     };
   }
   if (status === 422 && data?.code === "IDEMPOTENCY_KEY_REUSED") return { status: "key_reused" };
+  // Nobody (not even a global admin) can approve it; no order was created.
+  if (status === 422 && data?.code === "NO_APPROVERS") return { status: "no_approvers", message: data.message };
   return null;
 };
 
@@ -121,6 +123,7 @@ const releasePrecheck = (idempotencyKey) =>
  *   { status: "created", order, replayed }      — 201, or 200 replay of this attempt
  *   { status: "duplicate", existingOrder, inProgress, message } — 409
  *   { status: "key_reused" }                    — 422 (caller should use a new key)
+ *   { status: "no_approvers", message }         — 422, nobody can approve it; no order was created
  * Throws on other errors (network, 401/403, 5xx) after releasing the reservation.
  *
  * @param {{ orderData: object, files?: File[], idempotencyKey: string,

@@ -104,6 +104,15 @@ describe("submitPurchaseOrder", () => {
     expect(res).toEqual({ status: "key_reused" });
   });
 
+  it("reports NO_APPROVERS from create as no_approvers with the server's message", async () => {
+    axios.post
+      .mockResolvedValueOnce({ status: 200, data: { ok: true } })
+      .mockRejectedValueOnce(httpError(422, { code: "NO_APPROVERS", message: "No one is available to approve this request." }));
+
+    const res = await submitPurchaseOrder({ orderData: ORDER, idempotencyKey: KEY });
+    expect(res).toEqual({ status: "no_approvers", message: "No one is available to approve this request." });
+  });
+
   it("a 409 on create (e.g. the window lapsed mid-upload) is reported as a duplicate", async () => {
     axios.post
       .mockResolvedValueOnce({ status: 200, data: { ok: true } })
