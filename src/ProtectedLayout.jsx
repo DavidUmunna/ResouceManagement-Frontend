@@ -2,6 +2,7 @@ import React, { Suspense } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import "./index.css";
 import AppLayout   from "./components/AppLayout";
+import PageLoader  from "./components/PageLoader";
 import RoleGuard   from "./components/RoleGuard";
 import { ROUTE_ROLES as R, ROUTE_ALSO_ALLOWED } from "./constants/roles";
 import { useVersionCheck } from "./hooks/useVersionCheck";
@@ -37,13 +38,6 @@ const DraftSchedules       = React.lazy(() => import("./pages/SchedulingComponen
 const FeedbackPage         = React.lazy(() => import("./pages/Feedback"));
 const PerformanceDashboard = React.lazy(() => import("./pages/Performance"));
 
-function LoadingFallback() {
-  return (
-    <div className="flex items-center justify-center h-64 text-gray-400 text-sm animate-pulse">
-      Loading…
-    </div>
-  );
-}
 
 // Thin wrapper so route JSX stays readable
 function Guard({ route, children }) {
@@ -112,7 +106,7 @@ export default function ProtectedLayout({ isauthenticated, setisauthenticated })
   }
 
   return (
-    <Suspense fallback={<LoadingFallback />}>
+    <Suspense fallback={<PageLoader />}>
       <NewVersionBanner />
       <Routes>
         <Route path="admin" element={<AppLayout isLoading={dashboardIsLoading} />}>
