@@ -375,7 +375,7 @@ const AssetManagement = ({setAuth}) => {
   //if (loading) return <div className="text-center py-8">Loading Assets...</div>;
 
   return (
-    <div className="w-full p-6 bg-gray-50 rounded-lg shadow-sm mt-12">
+    <div className="w-full p-6 bg-gray-50 rounded-lg shadow-sm mt-16">
       {/* Header and Controls */}
       <div className="flex items-center justify-between mb-6">
         <h1 className="text-2xl font-bold text-gray-800">Asset Management</h1>

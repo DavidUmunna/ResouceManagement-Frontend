@@ -32,7 +32,7 @@ import { toast } from "react-toastify";
 import { isProd } from "../../components/env";
 import EditOrderModal from "./EditOrderModal";
 import { DeleteConfirmationModal } from "../../components/DeleteConfirmationModal";
-import { PAYMENT_ROLES, PAYMENT_DEPTS } from "../../constants/roles";
+import { PAYMENT_ROLES, PAYMENT_DEPTS, isSuperAdmin } from "../../constants/roles";
 
 // Relative time, e.g. "just now", "3 hours ago", "2 days ago"
 const timeAgo = (dateStr) => {
@@ -424,12 +424,12 @@ const OrderList = ({orders,setOrders, selectedOrderId,setSelectedOrderId ,error,
   }
 
   // Mirror the backend DELETE /orders/:id authorisation exactly:
-  //  • global_admin           → any order
+  //  • global_admin, Director → any order
   //  • manager (DeletionRoles) → only orders from their own department
   //  • owner                   → only their own order while still Pending
   const canDeleteOrder = (order) => {
     if (!user) return false;
-    if (user.role === "global_admin") return true;
+    if (isSuperAdmin(user)) return true;
 
     const isManager = (DeletionRoles || []).includes(user.role);
     if (isManager) {

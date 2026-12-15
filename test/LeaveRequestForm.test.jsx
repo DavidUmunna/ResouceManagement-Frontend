@@ -220,6 +220,13 @@ describe('LeaveRequestForm (LF 01)', () => {
     );
   });
 
+  it('moves the end date to the start date picked, so the end picker starts there', () => {
+    renderForm();
+    fireEvent.change(screen.getByLabelText(/start date/i), { target: { value: '2027-09-13' } });
+    expect(screen.getByLabelText(/end date/i)).toHaveValue('2027-09-13');
+    expect(screen.getByLabelText(/end date/i)).toHaveAttribute('min', '2027-09-13');
+  });
+
   it('shows validation error when end date is before start date', async () => {
     renderForm();
     fireEvent.change(screen.getByLabelText(/start date/i), { target: { value: FUTURE_END } });

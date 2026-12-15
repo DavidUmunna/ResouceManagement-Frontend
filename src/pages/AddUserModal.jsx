@@ -6,17 +6,38 @@ import { fetch_RBAC_ALL } from "../services/rbac_service";
 import * as Sentry from "@sentry/react";
 import { FiX } from "react-icons/fi";
 import { isProd } from "../components/env";
+import { LEAVE_CATEGORIES, CATEGORY_LABELS } from "../constants/leave";
+
+const EMPTY_FORM = {
+  name: "",
+  email: "",
+  Department: "",
+  password: "",
+  role: "",
+  leaveCategory: "",
+  employeeId: ""
+};
+
+// What POST /api/users gets. Without a login only the name is needed; role defaults to staff.
+export const buildNewUserPayload = (formData, noLogin) => {
+  if (!noLogin) {
+    const { leaveCategory, employeeId, ...rest } = formData;
+    return rest;
+  }
+  const payload = { hasLogin: false, name: formData.name.trim() };
+  ["Department", "role", "leaveCategory", "employeeId"].forEach((k) => {
+    const v = typeof formData[k] === "string" ? formData[k].trim() : formData[k];
+    if (v) payload[k] = v;
+  });
+  return payload;
+};
 
 const AddUserModal = ({ onClose }) => {
   const [ALLROLES, set_ALLROLES] = useState([]);
   const [error, setError] = useState("");
-  const [formData, setFormData] = useState({
-    name: "",
-    email: "",
-    Department: "",
-    password: "",
-    role: ""
-  });
+  const [formData, setFormData] = useState(EMPTY_FORM);
+  // Staff with no email who won't use the app: HR keeps their leave for them
+  const [noLogin, setNoLogin] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [isErrorVisible, setIsErrorVisible] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -59,24 +80,23 @@ const AddUserModal = ({ onClose }) => {
     e.preventDefault();
     
     // Basic validation
-    if (!formData.name || !formData.email || !formData.password || !formData.role) {
+    if (noLogin) {
+      if (!formData.name.trim()) {
+        setError("Please enter the staff member's name");
+        return;
+      }
+    } else if (!formData.name || !formData.email || !formData.password || !formData.role) {
       setError("Please fill in all required fields");
       return;
     }
 
     try {
       setLoading(true);
-      const user_data = await createUser(formData);
+      const user_data = await createUser(buildNewUserPayload(formData, noLogin));
 
       if (user_data) {
         // Reset form on success
-        setFormData({
-          name: "",
-          email: "",
-          Department: "",
-          password: "",
-          role: ""
-        });
+        setFormData(EMPTY_FORM);
         setError("");
         // Optionally close modal or show success message
       } else {
@@ -161,6 +181,23 @@ const AddUserModal = ({ onClose }) => {
             />
           </div>
 
+          <label className="flex items-start gap-2 p-3 rounded-lg bg-gray-50 border border-gray-200 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={noLogin}
+              onChange={(e) => setNoLogin(e.target.checked)}
+              className="mt-1"
+            />
+            <span>
+              <span className="block text-gray-800 font-medium">No app login</span>
+              <span className="block text-xs text-gray-500">
+                For staff without an email who won't use the system. HR files their leave for them.
+                You can give them a login later from Edit.
+              </span>
+            </span>
+          </label>
+
+          {!noLogin && (
           <div>
             <label className="block text-gray-700 font-medium mb-1">Email/Username *</label>
             <input
@@ -172,6 +209,7 @@ const AddUserModal = ({ onClose }) => {
               required
             />
           </div>
+          )}
 
           <div>
             <label className="block text-gray-700 font-medium mb-1">Department</label>
@@ -189,6 +227,7 @@ const AddUserModal = ({ onClose }) => {
             </select>
           </div>
 
+          {!noLogin && (
           <div className="relative">
             <label className="block text-gray-700 font-medium mb-1">Password *</label>
             <input
@@ -206,16 +245,17 @@ const AddUserModal = ({ onClose }) => {
               {showPassword ? <Eye size={20} /> : <EyeOff size={20} />}
             </button>
           </div>
+          )}
 
           <div>
-            <label className="block text-gray-700 font-medium mb-1">Role *</label>
+            <label className="block text-gray-700 font-medium mb-1">Role{noLogin ? "" : " *"}</label>
             <select
               value={formData.role}
               onChange={(e) => handleInputChange("role", e.target.value)}
               className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-              required
+              required={!noLogin}
             >
-              <option value="">Select a role</option>
+              <option value="">{noLogin ? "Staff (default)" : "Select a role"}</option>
               {ALLROLES.map((role) => (
                 <option key={role} value={role}>
                   {role}
@@ -223,6 +263,34 @@ const AddUserModal = ({ onClose }) => {
               ))}
             </select>
           </div>
+
+          {noLogin && (
+            <>
+              <div>
+                <label className="block text-gray-700 font-medium mb-1">Leave category</label>
+                <select
+                  value={formData.leaveCategory}
+                  onChange={(e) => handleInputChange("leaveCategory", e.target.value)}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                >
+                  <option value="">Not set</option>
+                  {LEAVE_CATEGORIES.map((c) => (
+                    <option key={c} value={c}>{CATEGORY_LABELS[c]}</option>
+                  ))}
+                </select>
+                <p className="text-xs text-gray-500 mt-1">Needed before Annual leave can be entered for them.</p>
+              </div>
+              <div>
+                <label className="block text-gray-700 font-medium mb-1">Staff ID</label>
+                <input
+                  type="text"
+                  value={formData.employeeId}
+                  onChange={(e) => handleInputChange("employeeId", e.target.value)}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
+            </>
+          )}
 
           <motion.button
             type="submit"

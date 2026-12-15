@@ -4,7 +4,7 @@ function CategorySelect({ user, categories,selectedCategory, setSearchTerm, sear
     // Filter categories based on user role
     let filteredCategories = [];
    
-    const access_free_roles=["procurement_officer","human_resources","global_admin"]
+    const access_free_roles=["procurement_officer","human_resources","global_admin","Director"]
   switch (user.role) {
     case "QHSE_coordinator":
       filteredCategories = categories?.filter(cat => cat.name === "HSE_materials");

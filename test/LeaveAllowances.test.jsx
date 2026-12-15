@@ -119,7 +119,7 @@ describe('Leave Allowances tab (HR: Needs amount)', () => {
     expect(screen.queryByRole('button', { name: 'Mark paid' })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Enter amount' }));
-    fireEvent.change(screen.getByLabelText(/amount/i), { target: { value: '120000' } });
+    fireEvent.change(screen.getByLabelText(/^amount \(₦\)/i), { target: { value: '120000' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(setAllowanceDue).toHaveBeenCalledWith('r1', 120000));
@@ -135,7 +135,7 @@ describe('Leave Allowances tab (HR: Needs amount)', () => {
 
     render(<LeaveAllowances canPay={false} canEnter myId="hr" onView={jest.fn()} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Enter amount' }));
-    fireEvent.change(screen.getByLabelText(/amount/i), { target: { value: '5000' } });
+    fireEvent.change(screen.getByLabelText(/^amount \(₦\)/i), { target: { value: '5000' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(/already on the 03 Feb 2027 leave/);
@@ -167,7 +167,7 @@ describe('HR: leave allowance due dialog', () => {
     const onSave = jest.fn();
     render(<AllowanceDueModal request={request} onSave={onSave} onClose={jest.fn()} />);
 
-    fireEvent.change(screen.getByLabelText(/amount/i), { target: { value: '150000.50' } });
+    fireEvent.change(screen.getByLabelText(/^amount \(₦\)/i), { target: { value: '150000.50' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     expect(onSave).toHaveBeenCalledWith(150000.5);
@@ -179,7 +179,7 @@ describe('HR: leave allowance due dialog', () => {
       const onSave = jest.fn();
       render(<AllowanceDueModal request={request} onSave={onSave} onClose={jest.fn()} />);
 
-      fireEvent.change(screen.getByLabelText(/amount/i), { target: { value } });
+      fireEvent.change(screen.getByLabelText(/^amount \(₦\)/i), { target: { value } });
       fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
       expect(onSave).not.toHaveBeenCalled();

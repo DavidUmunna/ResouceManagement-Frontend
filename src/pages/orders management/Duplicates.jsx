@@ -4,6 +4,7 @@ import { FaFlag, FaTimes, FaCopy, FaTrash } from 'react-icons/fa';
 import { motion, AnimatePresence } from 'framer-motion';
 import Pagination from '../../components/Pagination';
 import { useUser } from '../../components/usercontext';
+import { isSuperAdmin } from '../../constants/roles';
 import { toast } from 'react-toastify';
 import { DeleteConfirmationModal } from '../../components/DeleteConfirmationModal';
 
@@ -11,7 +12,7 @@ const GROUPS_PER_PAGE = 5;
 
 const Duplicates = ({ onOrderSelect }) => {
   const { user } = useUser();
-  const isAdmin = user?.role === 'global_admin';
+  const isAdmin = isSuperAdmin(user);
   const [duplicateGroups, setDuplicateGroups] = useState([]);
   const [expandedGroup, setExpandedGroup] = useState(null);
   const [similarityThreshold, setSimilarityThreshold] = useState(0.7);

@@ -13,7 +13,7 @@ const SUMMARY_INSTRUCTIONS = [
   {
     heading: 'Overview',
     items: [
-      'This page provides a read-only summary of leave across the entire organisation — only Directors and Global Admins can view it.',
+      'This page provides a read-only summary of leave across the entire organisation — only Directors, Global Admins and HR can view it.',
       'The stat cards at the top show totals for all employees: headcount, requests submitted, pending approvals, and approved days taken.',
     ],
   },
@@ -244,7 +244,7 @@ export default function LeaveSummaryPage() {
   }
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6 mt-10">
+    <div className="p-6 max-w-7xl mx-auto space-y-6 mt-16">
       <div className="flex items-start justify-between">
         <div>
           <h1 className="text-2xl font-bold text-gray-800">Leave Summary</h1>

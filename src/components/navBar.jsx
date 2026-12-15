@@ -12,7 +12,7 @@ import { EnableNotifications, subscribeToForegroundMessages } from '../firebaseC
 const navigation = [
   { name: 'Requests', to: '/admin/requestlist', icon: ClipboardDocumentListIcon , hiddenFor:['Visitor']},
   { name: 'Create Request', to: '/admin/createorder', icon: PlusCircleIcon, hiddenFor:['Visitor'] },
-  { name: 'Users', to: '/admin/users', icon: UsersIcon, visibleTo: [ 'global_admin'] },
+  { name: 'Users', to: '/admin/users', icon: UsersIcon, visibleTo: ['global_admin', 'Director'] },
   { name:'Tasks', to:'/admin/usertasks', icon: ClipboardDocumentCheckIcon, hiddenFor:['Visitor']},
   { name: "Skips Tracking", to: "/admin/skipstracking", icon: FiFileText,visibleTo:["Visitor"] },
   { name: "Skip Insights", to: "/admin/skip-insights", icon: FiFileText,visibleTo:["Visitor"] },

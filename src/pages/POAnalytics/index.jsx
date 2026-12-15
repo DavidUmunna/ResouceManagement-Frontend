@@ -171,7 +171,7 @@ export default function POAnalyticsPage() {
   }));
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6 mt-10">
+    <div className="p-6 max-w-7xl mx-auto space-y-6 mt-16">
       {/* Header */}
       <div className="flex items-start justify-between">
         <div>

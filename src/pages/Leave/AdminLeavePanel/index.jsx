@@ -1,5 +1,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import Pagination from '../../../components/Pagination';
+import { Eye, Check, X, Wallet, Ban, Trash2, BadgeCheck } from 'lucide-react';
+import IconAction, { IconStatus } from '../../../components/IconAction';
 import { toast } from 'react-toastify';
 import { useUser } from '../../../components/usercontext';
 import { get_all_users } from '../../../services/userService';
@@ -11,8 +13,11 @@ import {
   deleteLeaveRequest,
   exportLeaveRequests,
   setAllowanceDue,
+  createLeaveRequest,
+  getColleagues,
 } from '../../../services/leaveService';
 import ActionModal from './ActionModal';
+import EnterLeaveFormModal from './EnterLeaveFormModal';
 import AllowanceDueModal from './AllowanceDueModal';
 import EntitlementEditor from './EntitlementEditor';
 import InfoModal from '../../../components/InfoModal';
@@ -23,16 +28,18 @@ import LeaveFormView from '../LeaveFormView';
 
 const STATUSES    = ['Pending', 'Approved', 'Rejected', 'Cancelled'];
 
+
 const ADMIN_INSTRUCTIONS = [
   {
     heading: 'All Requests',
     items: [
       'Use the search bar to filter by employee name, leave type, status, or date range, then click "Search".',
       'Each request follows form LF 01: Supervisor → Head of Department → Managing Director → HR. The "Step" column shows whose signature it is waiting for.',
-      'Those approvers sign from their own "To Approve" tab on the Leave page. Admins can sign any step on their behalf (recorded as "on behalf") — for example when a department has no head set. HR signs the HR step here or from "To Approve".',
+      'Those approvers sign from their own "To Approve" tab on the Leave page. When a department has no head of department set, its managers sign that step instead. Admins can sign any step on their behalf (recorded as "on behalf") — for example when a department has neither a head nor a manager. HR signs the HR step here or from "To Approve".',
       'HR can see every request, export them and manage entitlements. Cancelling approved leave and deleting records are for admins only.',
       'Approve moves the request to the next step; only the HR step takes the days off the balance. Reject (with a reason) ends the request at any step.',
       'Click "View form" to see or print the whole form with every signature.',
+      '"Enter leave form" files leave for someone else — staff with no app login, or a paper form. Tick "Already approved on paper" when the Supervisor, HOD and MD have signed it: it goes straight to the HR step and the days come off when HR approves. A paper form over the person\'s balance is still accepted and marked "Over allowance".',
       'Approved requests can be cancelled by clicking the "Cancel" button on that row.',
       'Leave allowance: on an approved Annual leave, click "Allowance" to enter the amount due. It is paid once a year per employee; Finance records the payment under "Leave Allowances" on the Leave page. You can change or clear it until it is paid.',
     ],
@@ -81,6 +88,9 @@ export default function AdminLeavePanel() {
   const [allowanceBusy, setAllowanceBusy] = useState(false);
   const [allowanceError, setAllowanceError] = useState(null);
   const [adminRoles, setAdminRoles] = useState(null);
+  const [entering, setEntering] = useState(null); // { employees, supervisors } while the form is open
+  const [enterBusy, setEnterBusy] = useState(false);
+  const [enterError, setEnterError] = useState(null);
 
   // RBAC is the source of truth for who may administer leave
   useEffect(() => {
@@ -184,6 +194,43 @@ export default function AdminLeavePanel() {
     }
   };
 
+  // "Enter leave form": everyone (no-login staff included) can be the employee
+  const openEnterForm = async () => {
+    setEnterError(null);
+    try {
+      const [all, colleagues] = await Promise.all([
+        get_all_users(),
+        getColleagues().catch(() => null),
+      ]);
+      const supervisors = (colleagues?.data || []).filter((p) => p.canSupervise);
+      setEntering({ employees: all?.data || [], supervisors });
+    } catch {
+      toast.error('Failed to load staff');
+    }
+  };
+
+  const submitEnterForm = async (payload) => {
+    setEnterBusy(true);
+    setEnterError(null);
+    try {
+      const res = await createLeaveRequest(payload);
+      const saved = res?.data;
+      if (saved?.overAllowance) toast.warn('Leave form saved — it is more than their balance and is marked "Over allowance"');
+      else toast.success(payload.paperForm ? 'Paper form saved — waiting for HR approval' : 'Leave form saved');
+      setEntering(null);
+      loadRequests({ ...search, page, limit: meta.limit });
+    } catch (err) {
+      const body = err?.response?.data;
+      const msg = body?.message || body?.errors?.[0] || 'Failed to save the leave form';
+      // The server words this for the employee themselves
+      setEnterError(/leave category/i.test(msg)
+        ? "This employee's leave category isn't set. Set it under Entitlements, then save the form again."
+        : msg);
+    } finally {
+      setEnterBusy(false);
+    }
+  };
+
   const handleExport = async () => {
     setExporting(true);
     try {
@@ -240,7 +287,7 @@ export default function AdminLeavePanel() {
   };
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6 mt-10">
+    <div className="p-6 max-w-7xl mx-auto space-y-6 mt-16">
       <div className="flex items-start justify-between">
         <div>
           <h1 className="text-2xl font-bold text-gray-800">Leave Administration</h1>
@@ -378,6 +425,13 @@ export default function AdminLeavePanel() {
               </button>
               <button
                 type="button"
+                onClick={openEnterForm}
+                className="px-4 py-2 text-sm rounded-lg border border-blue-600 text-blue-600 hover:bg-blue-50 transition font-medium"
+              >
+                Enter leave form
+              </button>
+              <button
+                type="button"
                 onClick={handleExport}
                 disabled={exporting || loadingReqs}
                 className="px-4 py-2 text-sm rounded-lg bg-green-600 text-white hover:bg-green-700 transition font-medium disabled:opacity-50 flex items-center gap-2"
@@ -417,6 +471,12 @@ export default function AdminLeavePanel() {
                       <tr key={r._id} className="hover:bg-gray-50 transition">
                         <td className="px-4 py-3 font-medium text-gray-800 whitespace-nowrap">
                           {r.user?.name || r.user?.username || '—'}
+                          {r.paperForm && (
+                            <span className="block text-xs font-normal text-blue-700">Paper form</span>
+                          )}
+                          {r.overAllowance && (
+                            <span className="block text-xs font-semibold text-red-700">Over allowance</span>
+                          )}
                         </td>
                         <td className="px-4 py-3 text-gray-700">{r.leaveType}</td>
                         <td className="px-4 py-3 text-gray-600 whitespace-nowrap">{fmt(r.startDate)}</td>
@@ -436,70 +496,51 @@ export default function AdminLeavePanel() {
                         </td>
                         <td className="px-4 py-3 text-gray-500 whitespace-nowrap">{fmt(r.createdAt)}</td>
                         <td className="px-4 py-3">
-                          <button
-                            onClick={() => setViewing(r)}
-                            className="text-xs text-blue-600 hover:text-blue-800 font-medium mb-1"
-                          >
-                            View form
-                          </button>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <IconAction label="View form" icon={Eye} onClick={() => setViewing(r)} />
+
+                            {r.status === 'Pending' && !isOwnRequest(r) && canSign(r) && (
+                              <>
+                                <IconAction label="Approve" icon={Check} tone="approve" onClick={() => setModal({ request: r, action: 'approve' })} />
+                                <IconAction label="Reject" icon={X} tone="reject" onClick={() => setModal({ request: r, action: 'reject' })} />
+                              </>
+                            )}
+
+                            {r.status === 'Approved' && r.leaveType === ALLOWANCE_LEAVE_TYPE && !isOwnRequest(r) && (
+                              r.allowance?.paidAt ? (
+                                <IconStatus label="Allowance paid" icon={BadgeCheck} />
+                              ) : (
+                                <IconAction
+                                  label={r.allowance?.amount != null ? `Allowance ${fmtNaira(r.allowance.amount)}` : 'Allowance'}
+                                  icon={Wallet}
+                                  tone="money"
+                                  onClick={() => { setAllowanceError(null); setAllowanceTarget(r); }}
+                                >
+                                  {r.allowance?.amount != null && <span>{fmtNaira(r.allowance.amount)}</span>}
+                                </IconAction>
+                              )
+                            )}
+
+                            {r.status === 'Approved' && isFullAdmin && (
+                              <IconAction label="Cancel" icon={Ban} tone="muted" onClick={() => handleCancel(r._id)} />
+                            )}
+                            {isFullAdmin && (
+                              <IconAction label="Delete" icon={Trash2} tone="danger" onClick={() => setDeleteTarget(r)} />
+                            )}
+                          </div>
+
                           {r.status === 'Pending' && isOwnRequest(r) && (
-                            <span className="block text-xs text-gray-400 italic">
+                            <span className="block mt-1 text-xs text-gray-400 italic">
                               Your request — someone else must approve it
                             </span>
                           )}
                           {r.status === 'Pending' && !isOwnRequest(r) && !canSign(r) && (
-                            <span className="block text-xs text-gray-400 italic">
+                            <span className="block mt-1 text-xs text-gray-400 italic">
                               Waiting for {stageLabel(r) || 'an earlier step'}
                             </span>
                           )}
-                          {r.status === 'Pending' && !isOwnRequest(r) && canSign(r) && (
-                            <div className="flex gap-2">
-                              <button
-                                onClick={() => setModal({ request: r, action: 'approve' })}
-                                className="text-xs px-2.5 py-1 rounded bg-green-100 text-green-700 hover:bg-green-200 font-medium transition"
-                              >
-                                Approve
-                              </button>
-                              <button
-                                onClick={() => setModal({ request: r, action: 'reject' })}
-                                className="text-xs px-2.5 py-1 rounded bg-red-100 text-red-700 hover:bg-red-200 font-medium transition"
-                              >
-                                Reject
-                              </button>
-                            </div>
-                          )}
-                          {r.status === 'Approved' && r.leaveType === ALLOWANCE_LEAVE_TYPE && !isOwnRequest(r) && (
-                            r.allowance?.paidAt ? (
-                              <span className="text-xs px-2.5 py-1 rounded bg-emerald-50 text-emerald-700 font-medium">
-                                Allowance paid
-                              </span>
-                            ) : (
-                              <button
-                                onClick={() => { setAllowanceError(null); setAllowanceTarget(r); }}
-                                className="text-xs px-2.5 py-1 rounded bg-amber-100 text-amber-800 hover:bg-amber-200 font-medium transition"
-                              >
-                                {r.allowance?.amount != null ? `Allowance ${fmtNaira(r.allowance.amount)}` : 'Allowance'}
-                              </button>
-                            )
-                          )}
-                          {r.status === 'Approved' && isFullAdmin && (
-                            <button
-                              onClick={() => handleCancel(r._id)}
-                              className="text-xs px-2.5 py-1 rounded bg-gray-100 text-gray-600 hover:bg-gray-200 font-medium transition"
-                            >
-                              Cancel
-                            </button>
-                          )}
                           {r.status !== 'Pending' && r.status !== 'Approved' && r.adminComment && (
-                            <span className="text-xs text-gray-400 italic">{r.adminComment}</span>
-                          )}
-                          {isFullAdmin && (
-                            <button
-                              onClick={() => setDeleteTarget(r)}
-                              className="text-xs px-2.5 py-1 rounded bg-red-50 text-red-600 hover:bg-red-100 font-medium transition"
-                            >
-                              Delete
-                            </button>
+                            <span className="block mt-1 text-xs text-gray-400 italic">{r.adminComment}</span>
                           )}
                         </td>
                       </tr>
@@ -530,6 +571,17 @@ export default function AdminLeavePanel() {
           onConfirm={handleConfirm}
           onClose={() => setModal(null)}
           loading={actionLoading}
+        />
+      )}
+
+      {entering && (
+        <EnterLeaveFormModal
+          employees={entering.employees}
+          supervisors={entering.supervisors}
+          busy={enterBusy}
+          serverError={enterError}
+          onSubmit={submitEnterForm}
+          onClose={() => setEntering(null)}
         />
       )}
 

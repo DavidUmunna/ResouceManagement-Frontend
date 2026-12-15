@@ -10,6 +10,7 @@ import {
   fmtDate,
   categoryLabel,
   staffDetails,
+  withStartDate,
 } from '../../constants/leave';
 
 // Laid out like the paper form LF 01 (Leave Application Form).
@@ -95,6 +96,11 @@ export default function LeaveRequestForm({ onSubmit, loading, serverError, balan
 
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;
+    if (name === 'startDate') {
+      setForm((p) => withStartDate(p, value));
+      setErrors((p) => ({ ...p, startDate: '', endDate: '' }));
+      return;
+    }
     setForm((p) => ({ ...p, [name]: type === 'checkbox' ? checked : value }));
     if (errors[name]) setErrors((p) => ({ ...p, [name]: '' }));
   };

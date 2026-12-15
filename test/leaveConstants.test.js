@@ -1,4 +1,4 @@
-import { defaultStaffId, staffDetails, stageLabel, approverNames, stageWithNames } from '../src/constants/leave';
+import { defaultStaffId, staffDetails, stageLabel, approverNames, stageWithNames, withStartDate } from '../src/constants/leave';
 
 describe('defaultStaffId', () => {
   it('takes the first 5 digits of the user ID, skipping letters', () => {
@@ -53,5 +53,24 @@ describe('approver names on steps', () => {
 
   it('is null for requests that are not pending', () => {
     expect(stageLabel({ status: 'Approved', stage: null, approvers: null })).toBeNull();
+  });
+});
+
+describe('withStartDate', () => {
+  test('the end date follows a later start date', () => {
+    expect(withStartDate({ startDate: '2027-01-04', endDate: '2027-01-04' }, '2027-02-01'))
+      .toEqual({ startDate: '2027-02-01', endDate: '2027-02-01' });
+  });
+
+  test('an end date now before the start moves up to it', () => {
+    expect(withStartDate({ startDate: '2027-01-04', endDate: '2027-01-08' }, '2027-01-20').endDate).toBe('2027-01-20');
+  });
+
+  test('an end date already chosen after the new start is kept', () => {
+    expect(withStartDate({ startDate: '2027-01-04', endDate: '2027-01-15' }, '2027-01-06').endDate).toBe('2027-01-15');
+  });
+
+  test('an empty end date takes the start date', () => {
+    expect(withStartDate({ startDate: '', endDate: '' }, '2027-03-01').endDate).toBe('2027-03-01');
   });
 });

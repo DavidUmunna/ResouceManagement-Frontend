@@ -9,6 +9,7 @@ import { BarChart2, FileText, Timer } from 'lucide-react';
 import { FiChevronUp, FiChevronDown } from 'react-icons/fi';
 import RequestBarChart from './RequestsAnalytics/RequestBarchart';
 import { ScheduleList } from '../SchedulingComponents/ScheduleList';
+import { isSuperAdmin } from '../../constants/roles';
 import FollowUpPanels from '../Dash/FollowUpPanels';
 import PerformanceCard from '../Dash/PerformanceCard';
 
@@ -131,7 +132,8 @@ const UserDetails = ({
                     <div className="mt-6">
                         <PerformanceCard />
                     </div>
-                    {protectedUsers.includes(String(user.userId)) && <ScheduleList />}
+                    {/* Disbursement schedules submitted to the MD: Directors and global admins, plus the named users */}
+                    {(isSuperAdmin(user) || protectedUsers.includes(String(user.userId))) && <ScheduleList />}
                     {/* Request follow-ups bar (compact; "View" opens a modal). Sits
                         under the MD-review card — visible for both requesters and approvers. */}
                     <div className="mt-6">

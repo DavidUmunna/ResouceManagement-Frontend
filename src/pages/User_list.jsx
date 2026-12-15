@@ -177,7 +177,16 @@ export default function UserList() {
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Email</label>
-                <input type="email" name="email" value={editForm.email} onChange={handleInputChange} className={fieldClass} required />
+                <input
+                  type="email" name="email" value={editForm.email} onChange={handleInputChange} className={fieldClass}
+                  required={editingUser?.hasLogin !== false}
+                  placeholder={editingUser?.hasLogin === false ? 'No email (no app login)' : ''}
+                />
+                {editingUser?.hasLogin === false && (
+                  <p className="text-xs text-gray-500 mt-1">
+                    This person has no app login. To give them one, enter an email and a password of at least 8 characters.
+                  </p>
+                )}
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Department</label>
@@ -207,6 +216,7 @@ export default function UserList() {
                   {WORK_STATUSES.map(s => <option key={s} value={s}>{s}</option>)}
                 </select>
               </div>
+              {editingUser?.hasLogin !== false && (
               <div className="flex items-center gap-2">
                 <input
                   type="checkbox" name="canApprove" checked={editForm.canApprove}
@@ -215,9 +225,13 @@ export default function UserList() {
                 />
                 <label className="text-sm text-gray-700">Can Approve Requests</label>
               </div>
+              )}
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Password <span className="text-gray-400 font-normal">(leave blank to keep current)</span>
+                  Password{' '}
+                  <span className="text-gray-400 font-normal">
+                    {editingUser?.hasLogin === false ? '(only to give them a login)' : '(leave blank to keep current)'}
+                  </span>
                 </label>
                 <input type="password" name="password" value={editForm.password} onChange={handleInputChange} className={fieldClass} placeholder="New password" />
               </div>
@@ -360,8 +374,11 @@ export default function UserList() {
                           {person.canApprove && (
                             <span className="text-xs px-2 py-0.5 bg-green-100 text-green-700 rounded-full">Approver</span>
                           )}
+                          {person.hasLogin === false && (
+                            <span className="text-xs px-2 py-0.5 bg-amber-100 text-amber-800 rounded-full">No login</span>
+                          )}
                         </div>
-                        <p className="text-xs text-gray-500 mt-0.5">{person.email}</p>
+                        <p className="text-xs text-gray-500 mt-0.5">{person.email || (person.hasLogin === false ? 'No email' : '')}</p>
                         <div className="mt-1.5 flex flex-wrap gap-1.5">
                           {person.Department && (
                             <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${DEPT_COLORS[person.Department] || 'bg-gray-100 text-gray-700'}`}>

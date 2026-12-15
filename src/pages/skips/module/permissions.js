@@ -5,7 +5,7 @@
 // boundary. "dispatcher" in the spec maps to the Waste-Management staff roles that
 // actually exist in this ERP (product decision).
 
-export const ADMIN_ROLES = ["admin", "global_admin"];
+export const ADMIN_ROLES = ["admin", "global_admin", "Director"];
 
 // Manual scan + tag registration + waybill approval (backend FR-10 / FR-17d).
 export const SUPERVISOR_ROLES = [...ADMIN_ROLES, "Waste Management Supervisor"];

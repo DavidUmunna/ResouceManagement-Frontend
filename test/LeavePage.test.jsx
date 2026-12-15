@@ -280,7 +280,7 @@ describe('Leave Allowances tab', () => {
     getAwaitingApproval.mockResolvedValue({ data: [] });
   });
 
-  it.each(['Accountant', 'Financial_manager', 'human_resources', 'admin', 'global_admin'])(
+  it.each(['Accountant', 'Financial_manager', 'human_resources', 'admin', 'global_admin', 'Director'])(
     'is shown to %s',
     async (role) => {
       useUser.mockReturnValue({ user: { userId: 'u1', role } });
@@ -290,7 +290,7 @@ describe('Leave Allowances tab', () => {
     },
   );
 
-  it.each(['staff', 'Director', 'procurement_officer'])('is hidden from %s', async (role) => {
+  it.each(['staff', 'procurement_officer'])('is hidden from %s', async (role) => {
     useUser.mockReturnValue({ user: { userId: 'u1', role } });
     render(<LeavePage />);
     await screen.findByRole('button', { name: 'My Balance' });

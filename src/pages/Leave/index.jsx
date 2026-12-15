@@ -275,7 +275,7 @@ export default function LeavePage() {
   };
 
   return (
-    <div className="p-6 max-w-6xl mx-auto space-y-6 mt-10">
+    <div className="p-6 max-w-6xl mx-auto space-y-6 mt-16">
       <div className="flex items-start justify-between">
         <div>
           <h1 className="text-2xl font-bold text-gray-800">Leave Management</h1>

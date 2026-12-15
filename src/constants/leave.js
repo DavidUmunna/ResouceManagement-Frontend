@@ -124,7 +124,7 @@ export const fmtDate = (d) =>
 export const ALLOWANCE_LEAVE_TYPE = 'Annual';
 export const FINANCE_ROLES = ['Accountant', 'Financial_manager'];
 export const HR_ROLES = ['human_resources'];
-export const LEAVE_ADMIN_ROLES = ['admin', 'global_admin'];
+export const LEAVE_ADMIN_ROLES = ['admin', 'global_admin', 'Director'];
 
 export const isFinanceRole = (role) => FINANCE_ROLES.includes(role);
 // Who sees the "Leave Allowances" tab: Finance, HR and admins
@@ -137,3 +137,12 @@ export const canPayAllowance = (role) => isFinanceRole(role) || LEAVE_ADMIN_ROLE
 
 const NAIRA = new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN' });
 export const fmtNaira = (n) => (n === null || n === undefined ? '—' : NAIRA.format(n));
+
+// Picking a start date on a leave form moves the end date with it when the end date is
+// empty, now before the start, or was still the same day as the old start (the one-day
+// default). An end date the person already set later than the new start is kept.
+export const withStartDate = (form, startDate) => {
+  const { endDate, startDate: oldStart } = form;
+  const follow = !endDate || (startDate && endDate < startDate) || endDate === oldStart;
+  return { ...form, startDate, endDate: follow ? startDate : endDate };
+};

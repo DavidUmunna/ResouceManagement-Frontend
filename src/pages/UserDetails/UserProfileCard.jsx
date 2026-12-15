@@ -2,7 +2,7 @@ import React from 'react';
 
 import { EnterpriseCard } from './EnterpriseCard';
 import { colorPalette } from './enterpriseUI.constants';
-import { FiMail, FiCalendar, FiBriefcase } from 'react-icons/fi';
+import { FiMail, FiCalendar, FiBriefcase, FiHash } from 'react-icons/fi';
 import { FaSitemap } from 'react-icons/fa';
 import { formatDate, getInitials } from './userDetails.utils';
 import userImg from "../../components/assets/user.png"
@@ -78,6 +78,16 @@ export const UserProfileCard = ({ user }) => (
 
       {/* Details */}
       <div className="space-y-1.5">
+        {user?.employeeId && (
+          <div className="flex items-center space-x-3 p-2.5 hover:bg-gray-50 rounded-lg transition-colors">
+            <FiHash className="text-gray-500 text-base flex-shrink-0" />
+            <div className="flex flex-col gap-0.5">
+              <span className="text-xs text-gray-400 font-medium uppercase tracking-wide">Employee ID</span>
+              <span className="text-gray-800 text-sm font-semibold font-mono" data-testid="employee-id">{user.employeeId}</span>
+            </div>
+          </div>
+        )}
+
         <div className="flex items-center space-x-3 p-2.5 hover:bg-gray-50 rounded-lg transition-colors"> {/* Larger padding */}
           <FiMail className="text-gray-500 text-base flex-shrink-0" /> {/* Larger icon */}
           <span className="text-gray-700 text-sm truncate">{user?.email || "No email provided"}</span> {/* Larger text */}

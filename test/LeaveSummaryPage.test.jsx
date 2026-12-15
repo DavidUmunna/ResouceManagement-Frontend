@@ -9,7 +9,7 @@ jest.mock('../src/services/leaveService', () => ({
 
 // The page asks the server who may see the summary; answer as the backend does
 jest.mock('../src/services/rbac_service', () => ({
-  fetch_RBAC_leave: jest.fn(() => Promise.resolve({ data: { data: { LEAVE_SUMMARY_ROLES: ['Director', 'global_admin'] } } })),
+  fetch_RBAC_leave: jest.fn(() => Promise.resolve({ data: { data: { LEAVE_SUMMARY_ROLES: ['Director', 'global_admin', 'human_resources'] } } })),
 }));
 
 jest.mock('../src/components/usercontext', () => ({
@@ -28,6 +28,7 @@ import axios from 'axios';
 const DIRECTOR   = { role: 'Director',     name: 'Jane Director' };
 const GADMIN     = { role: 'global_admin', name: 'Global Admin'  };
 const STAFF      = { role: 'staff',        name: 'Staff User'    };
+const HR         = { role: 'human_resources', name: 'HR Officer' };
 
 const MOCK_USERS = [
   { _id: 'u1', name: 'Alice Johnson', role: 'human_resources' },
@@ -84,6 +85,15 @@ describe('LeaveSummaryPage', () => {
     useUser.mockReturnValue({ user: GADMIN });
     render(<LeaveSummaryPage />);
     expect(await screen.findByText(/leave summary/i)).toBeInTheDocument();
+  });
+
+  it('renders the page for HR, who can open an employee\'s balance', async () => {
+    useUser.mockReturnValue({ user: HR });
+    render(<LeaveSummaryPage />);
+    expect(await screen.findByText(/leave summary/i)).toBeInTheDocument();
+    await waitFor(() => screen.getAllByRole('button', { name: /view balance/i }));
+    fireEvent.click(screen.getAllByRole('button', { name: /view balance/i })[0]);
+    await waitFor(() => expect(getUserBalance).toHaveBeenCalledWith('u1'));
   });
 
   it('fetches users and requests on mount', async () => {

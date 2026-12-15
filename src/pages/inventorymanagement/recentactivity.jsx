@@ -25,7 +25,7 @@ const RecentActivity = ({ refreshFlag, onRefreshComplete }) => {
       // Only the newest fetch may update the list; an older, slower one
       // must not overwrite it with a log that is missing recent changes.
       const latestFetch = useRef(0);
-      const access_free_roles=["procurement_officer","human_resources","global_admin"]
+      const access_free_roles=["procurement_officer","human_resources","global_admin","Director"]
 
     
       const fetchActivities = async (page , limit) => {

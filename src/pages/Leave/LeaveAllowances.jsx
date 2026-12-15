@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { Eye, Wallet, BadgeCheck } from 'lucide-react';
+import IconAction from '../../components/IconAction';
 import { toast } from 'react-toastify';
 import { getAllowances, markAllowancePaid, setAllowanceDue } from '../../services/leaveService';
 import { fmtDate, fmtNaira } from '../../constants/leave';
@@ -198,26 +200,16 @@ export default function LeaveAllowances({ canPay, canEnter = false, myId, onView
                     ) : (
                       <td />
                     )}
-                    <td className="px-4 py-3 whitespace-nowrap space-x-2 text-right">
-                      <button onClick={() => onView(r)} className="text-xs text-blue-600 hover:text-blue-800 font-medium">
-                        View form
-                      </button>
-                      {view === 'due' && canPay && !isOwn(r) && (
-                        <button
-                          onClick={() => setPaying(r)}
-                          className="text-xs px-2.5 py-1 rounded bg-green-100 text-green-700 hover:bg-green-200 font-medium"
-                        >
-                          Mark paid
-                        </button>
-                      )}
-                      {view === 'unset' && !isOwn(r) && (
-                        <button
-                          onClick={() => { setEnterError(null); setEntering(r); }}
-                          className="text-xs px-2.5 py-1 rounded bg-amber-100 text-amber-800 hover:bg-amber-200 font-medium"
-                        >
-                          Enter amount
-                        </button>
-                      )}
+                    <td className="px-4 py-3 whitespace-nowrap text-right">
+                      <div className="inline-flex items-center gap-1.5">
+                        <IconAction label="View form" icon={Eye} onClick={() => onView(r)} />
+                        {view === 'due' && canPay && !isOwn(r) && (
+                          <IconAction label="Mark paid" icon={BadgeCheck} tone="approve" onClick={() => setPaying(r)} />
+                        )}
+                        {view === 'unset' && !isOwn(r) && (
+                          <IconAction label="Enter amount" icon={Wallet} tone="money" onClick={() => { setEnterError(null); setEntering(r); }} />
+                        )}
+                      </div>
                       {view === 'unset' && isOwn(r) && (
                         <span className="text-xs text-gray-400 italic">Your allowance — someone else enters it</span>
                       )}
