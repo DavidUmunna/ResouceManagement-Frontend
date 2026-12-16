@@ -31,9 +31,8 @@ const deferred = () => {
   return { promise, resolve };
 };
 
-function fillForm(container, { title = "Printer toner", item = "Toner black" } = {}) {
-  const textInputs = container.querySelectorAll('input[type="text"]');
-  fireEvent.change(textInputs[0], { target: { value: title } });
+function fillForm({ title = "Printer toner", item = "Toner black" } = {}) {
+  fireEvent.change(screen.getByLabelText("Title:"), { target: { value: title } });
   fireEvent.change(screen.getByDisplayValue("Select Urgency"), { target: { value: "Urgent" } });
   fireEvent.change(screen.getByPlaceholderText(/Describe your request/i), { target: { value: "2nd floor printers" } });
   fireEvent.change(screen.getByPlaceholderText("Requested Item"), { target: { value: item } });
@@ -55,15 +54,15 @@ describe("CreateOrder — duplicate protection", () => {
       onStage("uploading");
       return d.promise;
     });
-    const { container } = render(<CreateOrder />);
-    fillForm(container);
+    render(<CreateOrder />);
+    fillForm();
     submit();
 
     const btn = await screen.findByRole("button", { name: /uploading attachment/i });
     expect(btn).toBeDisabled();
     expect(screen.getByRole("status")).toHaveTextContent(/uploading attachment/i);
 
-    fireEvent.submit(container.querySelector("form")); // a second submit is ignored
+    fireEvent.submit(screen.getByRole("form", { name: "Purchase order" })); // a second submit is ignored
     expect(submitPurchaseOrder).toHaveBeenCalledTimes(1);
 
     await act(async () => d.resolve({ status: "created", order: { orderNumber: "PO-9" }, replayed: false }));
@@ -72,8 +71,8 @@ describe("CreateOrder — duplicate protection", () => {
 
   it("reuses the key when retrying unchanged content, and uses a new key after an edit", async () => {
     submitPurchaseOrder.mockRejectedValueOnce(new Error("Network Error"));
-    const { container } = render(<CreateOrder />);
-    fillForm(container);
+    render(<CreateOrder />);
+    fillForm();
     submit();
     await screen.findByText(/error processing your Request/i);
     const firstKey = lastCall().idempotencyKey;
@@ -92,14 +91,14 @@ describe("CreateOrder — duplicate protection", () => {
 
   it("generates a new key after a successful create (form reset)", async () => {
     submitPurchaseOrder.mockResolvedValue({ status: "created", order: { orderNumber: "PO-1" }, replayed: false });
-    const { container } = render(<CreateOrder />);
-    fillForm(container);
+    render(<CreateOrder />);
+    fillForm();
     submit();
     await screen.findByText(/PO-1 submitted successfully/i);
     const firstKey = lastCall().idempotencyKey;
-    expect(container.querySelectorAll('input[type="text"]')[0]).toHaveValue(""); // form reset
+    expect(screen.getByLabelText("Title:")).toHaveValue(""); // form reset
 
-    fillForm(container);
+    fillForm();
     submit();
     await waitFor(() => expect(submitPurchaseOrder).toHaveBeenCalledTimes(2));
     expect(lastCall().idempotencyKey).not.toBe(firstKey);
@@ -107,8 +106,8 @@ describe("CreateOrder — duplicate protection", () => {
 
   it("treats a 200 replay as a success", async () => {
     submitPurchaseOrder.mockResolvedValue({ status: "created", order: { orderNumber: "PO-7" }, replayed: true });
-    const { container } = render(<CreateOrder />);
-    fillForm(container);
+    render(<CreateOrder />);
+    fillForm();
     submit();
     expect(await screen.findByText(/PO-7 submitted successfully/i)).toBeInTheDocument();
   });
@@ -119,8 +118,8 @@ describe("CreateOrder — duplicate protection", () => {
       inProgress: false,
       existingOrder: { id: "o-1", orderNumber: "PO-1794818915942", createdAt: new Date(Date.now() - 2 * 60000).toISOString() },
     });
-    const { container } = render(<CreateOrder />);
-    fillForm(container);
+    render(<CreateOrder />);
+    fillForm();
     submit();
 
     const dialog = await screen.findByRole("dialog");
@@ -144,8 +143,8 @@ describe("CreateOrder — duplicate protection", () => {
     submitPurchaseOrder.mockResolvedValueOnce({
       status: "duplicate", inProgress: false, existingOrder: { id: "o-1", orderNumber: "PO-1", createdAt: new Date().toISOString() },
     });
-    const { container } = render(<CreateOrder />);
-    fillForm(container);
+    render(<CreateOrder />);
+    fillForm();
     submit();
     fireEvent.click(await screen.findByRole("button", { name: /cancel/i }));
 
@@ -156,8 +155,8 @@ describe("CreateOrder — duplicate protection", () => {
 
   it("an in-progress duplicate offers only 'Check my orders' (no override)", async () => {
     submitPurchaseOrder.mockResolvedValueOnce({ status: "duplicate", inProgress: true, existingOrder: null });
-    const { container } = render(<CreateOrder />);
-    fillForm(container);
+    render(<CreateOrder />);
+    fillForm();
     submit();
 
     const dialog = await screen.findByRole("dialog");
@@ -171,8 +170,8 @@ describe("CreateOrder — duplicate protection", () => {
     submitPurchaseOrder
       .mockResolvedValueOnce({ status: "key_reused" })
       .mockResolvedValueOnce({ status: "created", order: { orderNumber: "PO-3" }, replayed: false });
-    const { container } = render(<CreateOrder />);
-    fillForm(container);
+    render(<CreateOrder />);
+    fillForm();
     submit();
 
     // Two chained submissions: allow extra time on slow/cold CI runners.
@@ -184,8 +183,8 @@ describe("CreateOrder — duplicate protection", () => {
 
   it("does not loop if the retried key is also rejected", async () => {
     submitPurchaseOrder.mockResolvedValue({ status: "key_reused" });
-    const { container } = render(<CreateOrder />);
-    fillForm(container);
+    render(<CreateOrder />);
+    fillForm();
     submit();
     expect(await screen.findByText(/could not be submitted/i, {}, { timeout: 4000 })).toBeInTheDocument();
     expect(submitPurchaseOrder).toHaveBeenCalledTimes(2);

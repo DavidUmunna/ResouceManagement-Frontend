@@ -38,7 +38,7 @@ async function renderInventory() {
 
 async function fillAndSubmitAddForm() {
   fireEvent.click(screen.getByRole("button", { name: "Add New Item" }));
-  const form = screen.getByRole("button", { name: "Add item" }).closest("form");
+  const form = screen.getByRole("form", { name: "Add inventory item" });
   fireEvent.change(within(form).getByRole("textbox"), { target: { name: "name", value: "Boots" } });
   fireEvent.change(within(form).getByRole("combobox"), { target: { name: "category", value: "HSE_materials" } });
   fireEvent.change(within(form).getByRole("spinbutton"), { target: { name: "quantity", value: "3" } });

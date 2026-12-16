@@ -6,7 +6,7 @@ import { FiCalendar, FiX, FiDownload } from "react-icons/fi";
 import { toast } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 
-const ExcelExport=({setopenmodal,setLoading,categories})=>{
+const ExcelExport=({setopenmodal,categories})=>{
     const [formData,setFormData]=useState({
         startDate:new Date(new Date().setDate(1)),
         endDate:new Date(),
@@ -32,9 +32,9 @@ const ExcelExport=({setopenmodal,setLoading,categories})=>{
         setFormData({
             startDate:new Date(new Date().setDate(1)),
           endDate:new Date(),
-          status:'',
+          status:'All',
           filename:"log_report",
-          category:""
+          category:"All"
         })
         setValidationErrors({})
     }
@@ -71,7 +71,7 @@ const ExcelExport=({setopenmodal,setLoading,categories})=>{
             errors.dateRange = 'Start date cannot be after end date';
         }
         if (!formData.filename.trim()) {
-            errors.fileName = 'File name is required';
+            errors.filename = 'File name is required';
         }
         setValidationErrors(errors)
         return Object.keys(errors).length===0;
@@ -86,11 +86,8 @@ const ExcelExport=({setopenmodal,setLoading,categories})=>{
         }
 
         try{
-            setLoading(true)
-            setDownloadProgress(0)
+            setDownloadProgress(1)
              const API_URL = `${process.env.REACT_APP_API_URL}/api`;
-            const token = localStorage.getItem('sessionId');
-
             const response = await axios.post(
                 `${API_URL}/inventorylogs/export`,
                 {
@@ -99,7 +96,7 @@ const ExcelExport=({setopenmodal,setLoading,categories})=>{
                     endDate: formData.endDate.toISOString()
                 },
                 {
-                    headers: { Authorization: `Bearer ${token}` },
+                    withCredentials: true,
                     responseType: 'blob',
                     onDownloadProgress: (progressEvent) => {
                         const percentCompleted = Math.round(
@@ -142,8 +139,14 @@ const ExcelExport=({setopenmodal,setLoading,categories})=>{
             if (error.response) {
                 if (error.response.status === 401) {
                     errorMessage = "Session expired. Please log in again.";
-                } else if (error.response.data?.message) {
-                    errorMessage = error.response.data.message;
+                } else {
+                    // The request asked for a file, so an error body arrives as a Blob.
+                    try {
+                        const body = error.response.data instanceof Blob
+                            ? JSON.parse(await error.response.data.text())
+                            : error.response.data;
+                        if (body?.message) errorMessage = body.message;
+                    } catch { /* keep the generic message */ }
                 }
             }
             
@@ -159,7 +162,6 @@ const ExcelExport=({setopenmodal,setLoading,categories})=>{
 
 
         }finally{
-            setLoading(false);
             setDownloadProgress(0)
         }
     };
@@ -248,6 +250,7 @@ const ExcelExport=({setopenmodal,setLoading,categories})=>{
                   onChange={handleInputChange}
                   className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                 >
+                  <option value="All">All Statuses</option>
                   <option value="pending">Pending</option>
                   <option value="completed">Completed</option>
                   <option value="returned">Returned</option>
@@ -266,7 +269,7 @@ const ExcelExport=({setopenmodal,setLoading,categories})=>{
                     >
                         <option value="All">All Categories</option>
                         {categories?.map((category,index) => (
-                            <option key={category._id || index} value={category}>
+                            <option key={category._id || index} value={category.name}>
                                 {(category.name)}
                             </option>
                         ))}
@@ -358,10 +361,10 @@ const ExcelExport=({setopenmodal,setLoading,categories})=>{
                     <button
                         type="submit"
                         className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors flex items-center justify-center"
-                        disabled={downloadProgress > 0 && downloadProgress < 100}
+                        disabled={downloadProgress > 0}
                     >
                         <FiDownload className="mr-2" />
-                        Export Data
+                        {downloadProgress > 0 ? 'Exporting…' : 'Export Data'}
                     </button>
                 </div>
             </form>

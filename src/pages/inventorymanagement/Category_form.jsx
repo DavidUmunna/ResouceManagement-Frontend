@@ -1,31 +1,15 @@
+import { categoriesFor } from './categoryAccess';
+
 
 
 function CategoryForm({ user, categories, formdata, handleInputChange }) {
-  // Filter categories based on user role
-  let filteredCategories = [];
-
-  switch (user.role) {
-    case "QHSE_coordinator":
-      filteredCategories = categories.filter(cat => cat.name === "HSE_materials");
-      break;
-
-    case "Environmental_lab_manager":
-    case "lab_supervisor":
-      filteredCategories=categories.filter(cat => cat.name === "lab_items");
-      break;
-    case "admin":
-      filteredCategories=categories?.filter(cat=>cat.name==="Office_items")
-      break;
-      
-    default:
-      filteredCategories = categories; // admins see all
-      break;
-  }
+  const filteredCategories = categoriesFor(user, categories);
 
   return (
     <div>
-      <label className="block text-sm font-medium mb-1">Category</label>
+      <label htmlFor="category-field" className="block text-sm font-medium mb-1">Category</label>
       <select
+        id="category-field"
         name="category"
         value={formdata.category}
         onChange={handleInputChange}

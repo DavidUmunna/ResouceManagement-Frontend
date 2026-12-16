@@ -1,5 +1,6 @@
 import React from 'react';
 import { render } from '@testing-library/react';
+import App from '../App';
 
 // Stub out all page components so we don't render the whole app tree
 jest.mock('../ProtectedLayout',                    () => () => <div>Protected Area</div>);
@@ -19,9 +20,8 @@ jest.mock('@sentry/react', () => ({
   captureMessage: jest.fn(),
 }));
 
-import App from '../App';
 
 test('renders the app without crashing', () => {
   const { container } = render(<App />);
-  expect(container.firstChild).toBeTruthy();
+  expect(container).not.toBeEmptyDOMElement();
 });

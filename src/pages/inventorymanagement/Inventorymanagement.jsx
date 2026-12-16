@@ -382,7 +382,7 @@ const InventoryManagement = ({ setAuth , onInventoryChange,  }) => {
             )}
 
             {showForm && (
-              <form onSubmit={handleSubmit} className="mb-6 p-4 border rounded-lg">
+              <form aria-label="Add inventory item" onSubmit={handleSubmit} className="mb-6 p-4 border rounded-lg">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
                   <div>
                     <label className="block text-sm font-medium mb-1">Item Name</label>

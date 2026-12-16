@@ -402,14 +402,15 @@ const CreateOrder = () => {
           {mode === "followup" && <FollowUpCreatePanel user={user} />}
 
           {mode === "new" && (
-          <motion.form onSubmit={handleSubmit}
+          <motion.form aria-label="Purchase order" onSubmit={handleSubmit}
           className="space-y-4">
 
             <motion.div className="mb-4" variants={inputVariants} initial="hidden" animate="visible">
             
               <motion.div className="mb-4" variants={inputVariants} initial="hidden" animate="visible">
-                <label className="block text-gray-700 font-bold mb-2">Title:</label>
+                <label htmlFor="order-title" className="block text-gray-700 font-bold mb-2">Title:</label>
                 <input
+                  id="order-title"
                   type="text"
                   value={Title}
                   onChange={(e) => settitle(e.target.value)}
@@ -417,8 +418,9 @@ const CreateOrder = () => {
                   className="w-full px-3 py-2 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
               </motion.div>
-              <label className="block text-gray-700 font-bold mb-2">Supplier:</label>
+              <label htmlFor="order-supplier" className="block text-gray-700 font-bold mb-2">Supplier:</label>
               <input
+                id="order-supplier"
                 type="text"
                 placeholder="Optional"
                 value={supplier}

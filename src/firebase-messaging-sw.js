@@ -1,3 +1,7 @@
+/* eslint-env serviceworker */
+/* global firebase */
+// Runs as a service worker, where `self` is the worker's global scope.
+/* eslint-disable no-restricted-globals */
 importScripts('https://www.gstatic.com/firebasejs/12.6.0/firebase-app-compat.js');
 importScripts('https://www.gstatic.com/firebasejs/12.6.0/firebase-messaging-compat.js');
 
