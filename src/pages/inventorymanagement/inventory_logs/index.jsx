@@ -459,7 +459,7 @@ const InventoryLogs = () => {
                 className="h-11 w-full sm:w-auto px-4 bg-blue-600 hover:bg-blue-700 text-white rounded-lg flex items-center justify-center transition-colors text-sm"
               >
                 <FiPlus className="mr-1" />
-                <span className="whitespace-nowrap">{ShowForm ? "Close form" : "Add log"}</span>
+                <span className="whitespace-nowrap">{ShowForm ? "Close" : "Add log"}</span>
               </button>
             </div>
           </div>
