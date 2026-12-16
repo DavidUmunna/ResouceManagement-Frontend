@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import axios from 'axios';
 import { useLocation } from 'react-router-dom';
 import { render, screen, act, cleanup } from '@testing-library/react';
@@ -39,22 +39,43 @@ function DataPage({ name }) {
   return <p>{name} page</p>;
 }
 const StaticPage = () => <p>static page</p>;
-const PAGES = { '/orders': <DataPage name="orders" />, '/static': <StaticPage /> };
 
-function App({ path }) {
+// A page with its own skeleton (the app's skeletons use Tailwind's animate-pulse)
+function SkeletonPage({ name, skeletonAfterMs = 0 }) {
+  const [loading, setLoading] = useState(true);
+  const [drawn, setDrawn] = useState(skeletonAfterMs === 0);
+  useEffect(() => {
+    request(`/api/${name}`).then(() => setLoading(false));
+    if (skeletonAfterMs) setTimeout(() => setDrawn(true), skeletonAfterMs);
+  }, [name, skeletonAfterMs]);
+  if (!loading) return <p>{name} page</p>;
+  return drawn ? <div data-testid="skeleton" className="h-14 bg-gray-100 animate-pulse" /> : null;
+}
+
+const PAGES = {
+  '/orders': <DataPage name="orders" />,
+  '/static': <StaticPage />,
+  '/leave': <SkeletonPage name="leave" />,
+  '/skips': <SkeletonPage name="skips" skeletonAfterMs={500} />,
+};
+
+function App({ path, navbarSkeleton = false }) {
   return (
-    <main style={{ position: 'relative' }}>
-      <RouteTransitionLoader />
-      {PAGES[path]}
-    </main>
+    <>
+      {navbarSkeleton && <div className="animate-pulse">navbar skeleton</div>}
+      <main style={{ position: 'relative' }}>
+        <RouteTransitionLoader />
+        {PAGES[path]}
+      </main>
+    </>
   );
 }
 
 let ui;
-const open = (path, search = '') => {
+const open = (path, search = '', props = {}) => {
   useLocation.mockReturnValue({ pathname: path, search });
-  if (!ui) ui = render(<App path={path} />);
-  else ui.rerender(<App path={path} />);
+  if (!ui) ui = render(<App path={path} {...props} />);
+  else ui.rerender(<App path={path} {...props} />);
 };
 
 const advance = async (ms) => { await act(async () => { jest.advanceTimersByTime(ms); }); };
@@ -146,5 +167,47 @@ describe('RouteTransitionLoader (central loading screen)', () => {
     await advance(SHOW_DELAY_MS * 2);
     expect(loader()).not.toBeInTheDocument();
     await answer();
+  });
+
+  describe('pages with their own skeleton', () => {
+    it('shows the skeleton, not the spinner, while the data loads', async () => {
+      open('/static');
+      await advance(MAX_MS);
+      open('/leave');
+
+      await advance(SHOW_DELAY_MS * 3);
+      expect(screen.getByTestId('skeleton')).toBeVisible();
+      expect(loader()).not.toBeInTheDocument();
+
+      await answer();
+      await flush();
+      expect(screen.getByText('leave page')).toBeInTheDocument();
+      expect(loader()).not.toBeInTheDocument();
+    });
+
+    it('falls back to the spinner until a late skeleton appears, then steps aside', async () => {
+      open('/static');
+      await advance(MAX_MS);
+      open('/skips'); // draws its skeleton only after 500 ms
+
+      await advance(SHOW_DELAY_MS);
+      expect(loader()).toBeInTheDocument();
+
+      await advance(500);
+      await flush();
+      expect(screen.getByTestId('skeleton')).toBeInTheDocument();
+      expect(loader()).not.toBeInTheDocument();
+      await answer();
+    });
+
+    it('only counts skeletons in the page area (not e.g. the navbar)', async () => {
+      open('/static', '', { navbarSkeleton: true });
+      await advance(MAX_MS);
+      open('/orders', '', { navbarSkeleton: true });
+
+      await advance(SHOW_DELAY_MS);
+      expect(loader()).toBeInTheDocument();
+      await answer();
+    });
   });
 });
