@@ -144,13 +144,13 @@ export default function Navbar() {
                     <PanelLeft className="h-6 w-6" />
                   </button>
 
-                  {/* Company logo mark (no name): the taller 820×560 version, so it isn't wide */}
-                  <div className="flex-shrink-0">
+                  {/* Company logo mark (no name), fitted into a 32×32 square like an app icon
+                      so it isn't wide; it keeps its shape (about 32×22) */}
+                  <div className="flex-shrink-0 h-8 w-8 flex items-center justify-center">
                     <img
                       alt="Halden Nigeria Limited"
                       src={companyLogo}
-                      className="h-7 w-auto object-contain"
-                      style={{ maxWidth: 42 }}
+                      className="max-h-full max-w-full object-contain"
                     />
                   </div>
 
