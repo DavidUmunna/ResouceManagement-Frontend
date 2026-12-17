@@ -22,7 +22,6 @@ export const Dashboard = ({ setLayoutLoading }) => {
     const [completedOrders, setcompletedOrders] = useState([]);
     const [DepartmentalAccess, setDepartmentalAccess] = useState([]);
     const [GeneralAccess, setGeneralAccess] = useState([]);
-    const [adminRoles, setAdminRoles] = useState([]);
     const [protectedUsers, setProtectedUsers] = useState([]);
     const [isLoading, setIsLoading] = useState(true);
 
@@ -98,7 +97,6 @@ export const Dashboard = ({ setLayoutLoading }) => {
                 }
 
                 if (generalRbac) {
-                    setAdminRoles(generalRbac.data.data.ADMIN_ROLES_GENERAL || []);
                     setProtectedUsers(generalRbac.data.data.PROTECTED_USERS || []);
                 }
             } catch (error) {
@@ -137,7 +135,6 @@ export const Dashboard = ({ setLayoutLoading }) => {
                             completedOrders={completedOrders}
                             DepartmentalAcess={DepartmentalAccess}
                             GeneralAccess={GeneralAccess}
-                            adminRoles={adminRoles}
                             protectedUsers={protectedUsers}
                         />
                     </motion.div>

@@ -22,7 +22,6 @@ const UserDetails = ({
     completedOrders = [],
     DepartmentalAcess = [],
     GeneralAccess = [],
-    adminRoles = [],
     protectedUsers = [],
 }) => {
     const [expandedSections, setExpandedSections] = useState({
@@ -45,8 +44,6 @@ const UserDetails = ({
         setExpandedSections((prev) => ({ ...prev, [section]: !prev[section] }));
     };
 
-    const isAdmin = adminRoles.includes(user?.role);
-
     return (
         <div className="min-h-screen bg-gray-50 py-8 px-4 sm:px-6 lg:px-8">
             <div className="flex flex-col lg:flex-row gap-6">
@@ -67,30 +64,27 @@ const UserDetails = ({
                                     </div>
                                 </EnterpriseCard>
 
-                                {isAdmin && (
-                                    <>
-                                        <EnterpriseCard>
-                                            <div className="p-6 text-center">
-                                                <div className="flex justify-center">
-                                                    <BarChart2 className="h-12 w-12 text-green-600" />
-                                                </div>
-                                                <h3 className="mt-3 text-lg font-semibold text-gray-700">Approval Rate</h3>
-                                                <p className="text-3xl font-bold text-green-600 mt-2">{stats.approvalRate}%</p>
-                                            </div>
-                                        </EnterpriseCard>
-                                        <EnterpriseCard>
-                                            <div className="p-6 text-center">
-                                                <div className="flex justify-center">
-                                                    <Timer className="h-12 w-12 text-purple-600" />
-                                                </div>
-                                                <h3 className="mt-3 text-lg font-semibold text-gray-700">Avg. Processing</h3>
-                                                <p className="text-3xl font-bold text-purple-600 mt-2">
-                                                    {stats.avgProcessingTime} {stats.avgProcessingTime === 1 ? 'day' : 'days'}
-                                                </p>
-                                            </div>
-                                        </EnterpriseCard>
-                                    </>
-                                )}
+                                {/* Everyone sees these: for staff they cover only their own requests */}
+                                <EnterpriseCard>
+                                    <div className="p-6 text-center">
+                                        <div className="flex justify-center">
+                                            <BarChart2 className="h-12 w-12 text-green-600" />
+                                        </div>
+                                        <h3 className="mt-3 text-lg font-semibold text-gray-700">Approval Rate</h3>
+                                        <p className="text-3xl font-bold text-green-600 mt-2">{stats.approvalRate}%</p>
+                                    </div>
+                                </EnterpriseCard>
+                                <EnterpriseCard>
+                                    <div className="p-6 text-center">
+                                        <div className="flex justify-center">
+                                            <Timer className="h-12 w-12 text-purple-600" />
+                                        </div>
+                                        <h3 className="mt-3 text-lg font-semibold text-gray-700">Avg. Processing</h3>
+                                        <p className="text-3xl font-bold text-purple-600 mt-2">
+                                            {stats.avgProcessingTime} {stats.avgProcessingTime === 1 ? 'day' : 'days'}
+                                        </p>
+                                    </div>
+                                </EnterpriseCard>
                             </div>
 
                             <EnterpriseCard>
