@@ -4,7 +4,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import React, { useState,useRef,useEffect } from 'react';
 import { useUser } from "./usercontext";
 import user_img from "./assets/user.png";
-import companyLogo from "./assets/halden-mark-square.png";
+import companyLogo from "./assets/halden-mark.png";
 import { motion } from 'framer-motion';
 import { PanelLeft,CalendarClock } from 'lucide-react';
 import Sidebar from './Sidebar';
@@ -144,11 +144,11 @@ export default function Navbar() {
                     <PanelLeft className="h-6 w-6" />
                   </button>
 
-                  {/* Company logo mark (no name), the square version, at 32×32 */}
+                  {/* Company logo mark (no name), the near-square version (820×720), 32px tall so about 36×32 */}
                   <img
                     alt="Halden Nigeria Limited"
                     src={companyLogo}
-                    className="flex-shrink-0 h-8 w-8 object-contain"
+                    className="flex-shrink-0 h-8 w-auto"
                   />
 
                   {/* Desktop Navigation */}
