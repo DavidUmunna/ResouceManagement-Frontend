@@ -50,7 +50,7 @@ const timeAgo = (dateStr) => {
 };
 
 const OrderList = ({orders,setOrders, selectedOrderId,setSelectedOrderId ,error, setError ,RefreshRequest,accRoles, EditingRoles,DeletionRoles}) => {
-  const { keyword, status, dateRange, orderedby } = useSelector(
+  const { orderedby } = useSelector(
     (state) => state.search
   );
   const { user } = useUser();
@@ -171,7 +171,7 @@ const OrderList = ({orders,setOrders, selectedOrderId,setSelectedOrderId ,error,
  
 
   const filterOrders = (orders, filters) => {
-    const { orderedby, keyword, status, dateRange } = filters;
+    const { orderedby } = filters;
   
     
     return orders.filter((order) => {
@@ -179,32 +179,8 @@ const OrderList = ({orders,setOrders, selectedOrderId,setSelectedOrderId ,error,
         return false;
       }
       
-      if (keyword) {
-        const searchTerm = keyword.toLowerCase();
-        const matchesOrderNumber = order.orderNumber?.toLowerCase().includes(searchTerm);
-        const matchesOrderedBy = order.staff.name?.toLowerCase().includes(searchTerm);
-        const matchesTitle = order.Title?.toLowerCase().includes(searchTerm);
-        const matchDepartment=order.staff.Department.toLowerCase().includes(searchTerm)
-        
-        if (!matchesOrderNumber && !matchesOrderedBy && !matchesTitle && !matchDepartment) {
-          return false;
-        }
-      }
-      
-      if (status && order.status !== status) {
-        return false;
-      }
-      
-      if (dateRange?.start && dateRange?.end) {
-        const orderDate = new Date(order.createdAt);
-        const startDate = new Date(dateRange.start);
-        const endDate = new Date(dateRange.end);
-        
-        if (orderDate < startDate || orderDate > endDate) {
-          return false;
-        }
-      }
-      
+      // Search, status and date range are applied by the server across all pages; see Ordersmanagement.
+
       return true;
     });
   };
@@ -856,9 +832,6 @@ const OrderList = ({orders,setOrders, selectedOrderId,setSelectedOrderId ,error,
   );
 
   const displayedOrders = filterOrders(orders, {
-    keyword,
-    status,
-    dateRange,
     orderedby,
   });
 

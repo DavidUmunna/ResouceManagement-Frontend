@@ -12,12 +12,12 @@ const ScheduleEditor = () => {
   const { data: schedule, isLoading } = useQuery(
     ['schedule', id],
     
-    () => axios.get(`${API_URL}/api/scheduling/disbursement-schedules/${id}`).then(res => res.data)
+    () => axios.get(`${API_URL}/api/scheduling/disbursement-schedules/${id}`, { withCredentials: true }).then(res => res.data)
   );
 
   // Update schedule mutation
   const updateSchedule = useMutation(
-    (updatedData) => axios.put(`${API_URL}/api/scheduling/disbursement-schedules/${id}`, updatedData),
+    (updatedData) => axios.put(`${API_URL}/api/scheduling/disbursement-schedules/${id}`, updatedData, { withCredentials: true }),
     {
       onSuccess: () => {
         queryClient.invalidateQueries(['schedule', id]);

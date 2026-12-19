@@ -38,15 +38,15 @@ export const getOrders = async (page , limit ) => {
 
     return [];
   }
-};export const get_user_orders = async ( userId ,page,limit) => {
- 
+};export const get_user_orders = async ( userId ,page,limit,filters={}) => {
+
   try {
     const requests = [];
 
     if (userId) {
       const token=localStorage.getItem("sessionId")
       requests.push(axios.get(`${API_URL}/${orders}/${userId}`,{ params: {
-                
+                ...filters, // search, status, dateFrom, dateTo (undefined ones are left out)
                 page,
                 limit,
               },headers:{"x-session-id":token},withCredentials:true,"ngrok-skip-browser-warning": "true"}));

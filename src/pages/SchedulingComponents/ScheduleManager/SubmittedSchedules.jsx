@@ -24,6 +24,7 @@ const SubmittedSchedules = ({ refreshKey }) => {
   const { data, isLoading } = useQuery(
     ['submittedSchedules', refreshKey, page, limit],
     () => axios.get(`${API}/api/scheduling/disbursement-schedules`, {
+      withCredentials: true,
       params: {
         status: '!Draft',
         page,
@@ -62,7 +63,6 @@ const SubmittedSchedules = ({ refreshKey }) => {
   const handlexport=async(scheduleId)=>{
     try{
       const response=await axios.get(`${API}/api/scheduling/accounts/export-schedule/${scheduleId}`,{
-          
         responseType: 'blob',
         onDownloadProgress: (progressEvent) => {
             const percentCompleted = Math.round(

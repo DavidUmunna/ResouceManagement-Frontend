@@ -12,7 +12,7 @@ const ScheduleCreator = ({ onSuccess }) => {
 
   const { data:approvedRequests, isLoading:isLoadingApproved } = useQuery(
     'approvedRequests',
-    () => axios.get(`${API}/api/scheduling/purchase-orders?status=Approved`).then(res => res.data),
+    () => axios.get(`${API}/api/scheduling/purchase-orders?status=Approved`, { withCredentials: true }).then(res => res.data),
     {
       staleTime: 5 * 60 * 1000, // 5 minutes
       cacheTime: 15 * 60 * 1000, // 15 minutes

@@ -37,6 +37,7 @@ const ScheduleManager      = React.lazy(() => import("./pages/SchedulingComponen
 const DraftSchedules       = React.lazy(() => import("./pages/SchedulingComponents/ScheduleManager/DraftSchedules"));
 const FeedbackPage         = React.lazy(() => import("./pages/Feedback"));
 const PerformanceDashboard = React.lazy(() => import("./pages/Performance"));
+const ApprovalSettings     = React.lazy(() => import("./pages/ApprovalSettings"));
 
 
 // Thin wrapper so route JSX stays readable
@@ -141,6 +142,7 @@ export default function ProtectedLayout({ isauthenticated, setisauthenticated })
           <Route path="skip-insights"        element={<Guard route="skipstracking"><div className="max-w-full mx-auto px-2 sm:px-6 py-6 mb-20 pt-6"><SkipInsightsPage /></div></Guard>} />
           <Route path="monitoring"           element={<Guard route="monitoring"><Monitoring /></Guard>} />
           <Route path="performance"          element={<Guard route="performance"><PerformanceDashboard /></Guard>} />
+          <Route path="approval-settings"    element={<Guard route="approval-settings"><ApprovalSettings /></Guard>} />
 
           <Route path="*" element={<Navigate to="/admin/dashboard" replace />} />
 

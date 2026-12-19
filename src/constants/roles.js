@@ -30,6 +30,8 @@ export const ROUTE_ROLES = {
   'leave-summary':     ['Director', 'global_admin', 'human_resources'],
   'po-analytics':      [ 'global_admin', 'procurement_officer', 'Financial_manager', 'Director', 'Accountant', 'internal_auditor'],
   'performance':       ['admin', 'global_admin', 'Director', 'human_resources'],
+  // Global admins only (not Director): mirrors requireGlobalAdmin in the backend's approvalSettings routes
+  'approval-settings': ['global_admin'],
   // Routes with no entry are visible to every authenticated user
 };
 

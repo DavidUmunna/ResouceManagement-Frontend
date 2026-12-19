@@ -1,7 +1,7 @@
 import {
   PlusSquare, History, FileSearch, Truck, Building2, Briefcase, Activity,
   Brain, CalendarDays, ShieldCheck, BarChart2, TrendingUp,
-  ChevronDown, Package, Users, Wrench, Settings2,
+  ChevronDown, Package, Users, Wrench, Settings2, Hammer,
 } from 'lucide-react';
 import { AiOutlineWarning } from 'react-icons/ai';
 import { FiFileText, FiTruck } from 'react-icons/fi';
@@ -45,15 +45,28 @@ const NAV_GROUPS = [
     ],
   },
   {
-    label: 'Admin & Tools',
-    icon: Settings2,
+    label: 'Tools',
+    icon: Hammer,
     items: [
       { name: 'AI Tools',              to: '/admin/ai-tools',            icon: Brain },
-      { name: 'App Monitoring',        to: '/admin/monitoring',          icon: Activity,        visibleTo: R.monitoring },
       { name: 'Issues',                to: '/admin/feedback',            icon: AiOutlineWarning },
     ],
   },
+  {
+    // The whole group is for global admins only, whatever the items' own lists allow
+    label: 'Admin',
+    icon: Settings2,
+    visibleTo: ['global_admin'],
+    items: [
+      { name: 'App Monitoring',        to: '/admin/monitoring',          icon: Activity,        visibleTo: R.monitoring },
+      { name: 'Approval Settings',     to: '/admin/approval-settings',   icon: ShieldCheck,     visibleTo: R['approval-settings'] },
+    ],
+  },
 ];
+
+// A group with `visibleTo` is shown only to those roles; then each item's own `visibleTo` applies
+const canSee = (entry, user) =>
+  !entry.visibleTo || entry.visibleTo.includes(user?.role) || Boolean(entry.alsoVisibleIf && entry.alsoVisibleIf(user));
 
 const Sidebar = forwardRef(({ isOpen, onClose }, ref) => {
   const { user } = useUser();
@@ -62,14 +75,10 @@ const Sidebar = forwardRef(({ isOpen, onClose }, ref) => {
   const toggle = (label) =>
     setOpenGroups((prev) => ({ ...prev, [label]: !prev[label] }));
 
-  const visibleGroups = NAV_GROUPS.map((group) => ({
-    ...group,
-    items: group.items.filter((item) =>
-      !item.visibleTo ||
-      item.visibleTo.includes(user?.role) ||
-      (item.alsoVisibleIf && item.alsoVisibleIf(user))
-    ),
-  })).filter((group) => group.items.length > 0);
+  const visibleGroups = NAV_GROUPS
+    .filter((group) => canSee(group, user))
+    .map((group) => ({ ...group, items: group.items.filter((item) => canSee(item, user)) }))
+    .filter((group) => group.items.length > 0);
 
   return (
     <div

@@ -56,7 +56,7 @@ const DraftSchedules = ({ refreshKey, onEdit })=>{
 }, [drafts]);
 
   const submitToMD = useMutation(
-    (scheduleId) => axios.patch(`${API}/api/scheduling/disbursement-schedules/${scheduleId}/submit`),
+    (scheduleId) => axios.patch(`${API}/api/scheduling/disbursement-schedules/${scheduleId}/submit`, {}, { withCredentials: true }),
     {
       onSuccess: () => {
         queryClient.invalidateQueries('draftSchedules');

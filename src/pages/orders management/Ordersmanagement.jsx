@@ -3,6 +3,7 @@ import * as Sentry from "@sentry/react"
 import { useUser } from '../../components/usercontext';
 import { useState, useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
+import { useSelector } from 'react-redux';
 import OrderList from './OrderList';
 import Duplicates from './Duplicates';
 import { get_user_orders } from '../../services/OrderService';
@@ -80,7 +81,23 @@ const OrdersDashboard = ({setAuth}) => {
         setIsLoading(false)
       }
     }
+  // Search box, status and date range. The server applies them across every page of requests.
+  const { keyword, status, dateRange } = useSelector((state) => state.search);
+  const filtersRef = useRef();
+  filtersRef.current = { keyword, status, dateRange };
+  const listFilters = () => {
+    const { keyword: k, status: st, dateRange: d } = filtersRef.current;
+    let dateFrom = d?.start || undefined;
+    let dateTo = d?.end || undefined;
+    if (dateFrom && dateTo && dateFrom > dateTo) [dateFrom, dateTo] = [dateTo, dateFrom]; // picked backwards
+    return { search: (k || "").trim() || undefined, status: st || undefined, dateFrom, dateTo };
+  };
+  // Only the newest request may update the list (a slow older search must not overwrite it)
+  const latestFetchRef = useRef(0);
+
   const fetchData = async (page=Data.pagination?.page,limit=Data.pagination?.limit,rbacData={},mineFlag=mineOnly,focusId=null) => {
+    const fetchId = ++latestFetchRef.current;
+    const stale = () => fetchId !== latestFetchRef.current;
     setIsLoading(true);
     try {
         const { GENERAL_ACCESS_ORDERS = [], DEPARTMENTAL_ACCESS = [], APPROVALS_LIST=[] } = rbacData;
@@ -94,6 +111,7 @@ const OrdersDashboard = ({setAuth}) => {
                 role:user?.role,
                 mine: mineFlag ? "true" : undefined,
                 focus: focusId || undefined,
+                ...listFilters(),
                 page, limit },
               headers: {
                 
@@ -102,6 +120,7 @@ const OrdersDashboard = ({setAuth}) => {
               withCredentials: true
             });
 
+            if (stale()) return;
             response=res.data.data||[]
           
         
@@ -118,6 +137,7 @@ const OrdersDashboard = ({setAuth}) => {
             const department_response = await axios.get(`${API_URL}/v2/orders/department`, {
               params: {
                 Department: user.Department,
+                ...listFilters(),
                 page,
                 limit,
               },headers:{
@@ -126,6 +146,7 @@ const OrdersDashboard = ({setAuth}) => {
             });
     
           
+            if (stale()) return;
             response=department_response.data.data||[]
             
             setData({
@@ -139,6 +160,7 @@ const OrdersDashboard = ({setAuth}) => {
             const API_URL = `${process.env.REACT_APP_API_URL}/api`;
             const accounts_response = await axios.get(`${API_URL}/v2/orders/accounts`, {
               params: {
+                ...listFilters(),
                 
                 page,
                 limit,
@@ -148,6 +170,7 @@ const OrdersDashboard = ({setAuth}) => {
             });
     
           
+            if (stale()) return;
             response=accounts_response.data.data||[]
             
             setData({
@@ -159,7 +182,8 @@ const OrdersDashboard = ({setAuth}) => {
 
         }
         else {
-          const res = await get_user_orders(user?.userId,page,limit);
+          const res = await get_user_orders(user?.userId,page,limit,listFilters());
+          if (stale()) return;
           response = res.orders.data||[];
           
           setData({
@@ -189,7 +213,7 @@ const OrdersDashboard = ({setAuth}) => {
         
         // Redirect to login page
       } finally {
-        setIsLoading(false);
+        if (!stale()) setIsLoading(false); // a newer request is still loading
       }
     };
   
@@ -310,6 +334,22 @@ const OrdersDashboard = ({setAuth}) => {
     const rbacData=await rbac_();
     fetchData(1, newLimit,rbacData); // Reset to page 1 when changing limit
   };
+
+  // Typing in the search box or changing status/dates: ask the server once input pauses, from page 1.
+  // Skips the first render; the initial load above already uses the current search.
+  const searchMountedRef = useRef(false);
+  useEffect(() => {
+    if (!searchMountedRef.current) {
+      searchMountedRef.current = true;
+      return undefined;
+    }
+    if (!user) return undefined;
+    const timer = setTimeout(async () => {
+      const rbacData = await rbac_();
+      if (rbacData) fetchData(1, Data.pagination?.limit, rbacData);
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [keyword, status, dateRange?.start, dateRange?.end]); // eslint-disable-line react-hooks/exhaustive-deps
   
 
 const shouldShowRightColumn =
