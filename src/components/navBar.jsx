@@ -144,13 +144,15 @@ export default function Navbar() {
                     <PanelLeft className="h-6 w-6" />
                   </button>
 
-                  {/* Company logo mark (no name), fitted into a 32×32 square like an app icon
-                      so it isn't wide; it keeps its shape (about 32×22) */}
-                  <div className="flex-shrink-0 h-8 w-8 flex items-center justify-center">
+                  {/* Company logo mark (no name) on a 32×32 rounded grey tile, like an app icon.
+                      The mark itself is wide (about 3:2), so the square tile is what makes it read
+                      as square; the mark keeps its shape at about 22×15 */}
+                  <div className="flex-shrink-0 h-8 w-8 rounded-md bg-gray-700 flex items-center justify-center">
                     <img
                       alt="Halden Nigeria Limited"
                       src={companyLogo}
-                      className="max-h-full max-w-full object-contain"
+                      className="object-contain"
+                      style={{ width: 22 }}
                     />
                   </div>
 
