@@ -144,11 +144,11 @@ export default function Navbar() {
                     <PanelLeft className="h-6 w-6" />
                   </button>
 
-                  {/* Company logo mark (no name), the near-square version (820×720), 32px tall so about 36×32 */}
+                  {/* Company logo mark (no name), the square version (150×150), at 24×24 to match the navbar icons (h-6 w-6) */}
                   <img
                     alt="Halden Nigeria Limited"
                     src={companyLogo}
-                    className="flex-shrink-0 h-8 w-auto"
+                    className="flex-shrink-0 h-6 w-6 object-contain"
                   />
 
                   {/* Desktop Navigation */}
