@@ -27,9 +27,23 @@ jest.mock("../../services/rbac_service", () => ({
   }),
 }));
 jest.mock("../../firebaseConfig", () => ({ subscribeToForegroundMessages: () => () => {} }));
-jest.mock("../../pages/orders management/OrderList", () => ({ orders }) => (
-  <ul aria-label="Requests">{orders.map((o) => <li key={o._id}>{o.Title}</li>)}</ul>
-));
+// Stand-in for the list: its search box, and the results or a loading note. Counts mounts so a
+// test can tell the list (and so the real search bar inside it) was never swapped out.
+let mockListMounts = 0;
+jest.mock("../../pages/orders management/OrderList", () => {
+  const { useEffect } = require("react");
+  return function MockOrderList({ orders, isListLoading }) {
+    useEffect(() => { mockListMounts += 1; }, []);
+    return (
+      <div>
+        <input aria-label="Search requests" />
+        {isListLoading
+          ? <p>Loading results</p>
+          : <ul aria-label="Requests">{orders.map((o) => <li key={o._id}>{o.Title}</li>)}</ul>}
+      </div>
+    );
+  };
+});
 jest.mock("../../pages/orders management/Duplicates", () => () => null);
 jest.mock("../../pages/orders management/UnresolvedOrdersList", () => () => null);
 jest.mock("../../components/Paginationcontrols", () => () => null);
@@ -98,6 +112,31 @@ it("does not let a slow older search overwrite a newer one", async () => {
 
   expect(screen.getByText("Jane result")).toBeInTheDocument();
   expect(screen.queryByText("Old jo result")).not.toBeInTheDocument();
+});
+
+it("keeps the search bar on screen and focused while search results load", async () => {
+  axios.get.mockResolvedValue(page(["Everything"]));
+  const store = renderPage();
+  await screen.findByText("Everything");
+  const mountsBefore = mockListMounts;
+  const box = screen.getByLabelText("Search requests");
+  box.focus();
+
+  let finish;
+  axios.get.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+  act(() => { store.dispatch(setKeyword("jane")); });
+  await pauseTyping();
+  await waitFor(() => expect(finish).toBeDefined());
+
+  // Mid-search: only the results area is loading; the same search box is still there, focused
+  expect(await screen.findByText("Loading results")).toBeInTheDocument();
+  expect(screen.getByLabelText("Search requests")).toBe(box);
+  expect(box).toHaveFocus();
+
+  await act(async () => { finish(page(["Jane result"])); });
+  expect(await screen.findByText("Jane result")).toBeInTheDocument();
+  expect(box).toHaveFocus();
+  expect(mockListMounts).toBe(mountsBefore); // never unmounted and rebuilt
 });
 
 it("sends status and date range to the server (from page 1), swapping a backwards range", async () => {

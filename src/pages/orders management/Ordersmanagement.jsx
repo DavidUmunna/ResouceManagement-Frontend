@@ -14,27 +14,6 @@ import { fetch_RBAC_ordermanagement } from '../../services/rbac_service';
 import { isProd } from "../../components/env";
 import { subscribeToForegroundMessages } from '../../firebaseConfig';
 
-// Loading presentation for the order-list panel: skeleton cards
-const OrdersLoadingSkeleton = () => (
-  <div className="space-y-4 pt-6">
-    {[...Array(4)].map((_, i) => (
-      <div key={i} className="bg-white rounded-lg shadow-sm border border-gray-100 p-4">
-        <div className="animate-pulse">
-          <div className="flex justify-between items-start">
-            <div className="space-y-2 w-2/3">
-              <div className="h-4 bg-gray-200 rounded w-1/2" />
-              <div className="h-3 bg-gray-100 rounded w-1/3" />
-            </div>
-            <div className="h-6 w-20 bg-gray-100 rounded-full" />
-          </div>
-          <div className="mt-4 h-3 bg-gray-100 rounded w-full" />
-          <div className="mt-2 h-3 bg-gray-100 rounded w-4/5" />
-        </div>
-      </div>
-    ))}
-  </div>
-);
-
 const OrdersDashboard = ({setAuth}) => {
   const {user}=useUser()
   const [orders, setOrders] = useState([]);
@@ -415,12 +394,13 @@ return (
 
       {showAwaitingApproval ? (
         <UnresolvedOrdersList />
-      ) : isLoading ? (
-        <OrdersLoadingSkeleton />
       ) : (
         <>
+          {/* The list stays on screen while results load, so its search bar keeps focus and
+              the user can keep typing; only its results area shows the loading skeleton */}
           <OrderList
             orders={orders}
+            isListLoading={isLoading}
             selectedOrderId={selectedOrderId}
             setSelectedOrderId={setSelectedOrderId}
             setOrders={setOrders}
@@ -431,17 +411,19 @@ return (
             EditingRoles={EditingRoles}
             DeletionRoles={deletionRoles}
           />
-          <div>
-            <PaginationControls
-              currentPage={Data.pagination?.page}
-              totalPages={Data.pagination?.totalPages}
-              itemsPerPage={Data.pagination?.limit}
-              totalItems={Data.pagination?.total}
-              onPageChange={handlePageChange}
-              onItemsPerPageChange={handleItemsPerPageChange}
-              isLoading={isLoading}
-            />
-          </div>
+          {!isLoading && (
+            <div>
+              <PaginationControls
+                currentPage={Data.pagination?.page}
+                totalPages={Data.pagination?.totalPages}
+                itemsPerPage={Data.pagination?.limit}
+                totalItems={Data.pagination?.total}
+                onPageChange={handlePageChange}
+                onItemsPerPageChange={handleItemsPerPageChange}
+                isLoading={isLoading}
+              />
+            </div>
+          )}
         </>
       )}
     </div>

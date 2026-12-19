@@ -21,6 +21,7 @@ import { FaFilePdf,FaInfoCircle, FaFile, FaTrash,
 import { FiDownload,FiEdit2  } from "react-icons/fi";
 import { useUser } from "../../components/usercontext";
 import Searchbar from "./searchbar";
+import OrdersLoadingSkeleton from "./OrdersLoadingSkeleton";
 import axios from "axios";
 import { useSelector } from "react-redux";
 import ExportMemoModal from "./ExportMemoModal";
@@ -49,7 +50,9 @@ const timeAgo = (dateStr) => {
   return `${days} day${days === 1 ? "" : "s"} ago`;
 };
 
-const OrderList = ({orders,setOrders, selectedOrderId,setSelectedOrderId ,error, setError ,RefreshRequest,accRoles, EditingRoles,DeletionRoles}) => {
+// isListLoading: the page is fetching results (search, filters, paging). Only the results area
+// shows a skeleton then; the search bar above stays put so typing isn't interrupted.
+const OrderList = ({orders, isListLoading = false, setOrders, selectedOrderId,setSelectedOrderId ,error, setError ,RefreshRequest,accRoles, EditingRoles,DeletionRoles}) => {
   const { orderedby } = useSelector(
     (state) => state.search
   );
@@ -866,7 +869,9 @@ const OrderList = ({orders,setOrders, selectedOrderId,setSelectedOrderId ,error,
 
           
 
-          {isLoading ? (
+          {isListLoading ? (
+            <OrdersLoadingSkeleton />
+          ) : isLoading ? (
             <div className="p-8 flex justify-center">
               <div className="animate-spin rounded-full h-8 w-8 border-t-2 border-b-2 border-blue-500"></div>
             </div>
