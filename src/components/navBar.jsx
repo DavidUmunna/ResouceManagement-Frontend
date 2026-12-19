@@ -4,7 +4,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import React, { useState,useRef,useEffect } from 'react';
 import { useUser } from "./usercontext";
 import user_img from "./assets/user.png";
-import companyLogo from "./assets/halden-mark.png";
+import companyLogo from "./assets/halden-mark-square.png";
 import { motion } from 'framer-motion';
 import { PanelLeft,CalendarClock } from 'lucide-react';
 import Sidebar from './Sidebar';
@@ -144,17 +144,12 @@ export default function Navbar() {
                     <PanelLeft className="h-6 w-6" />
                   </button>
 
-                  {/* Company logo mark (no name) on a 32×32 rounded grey tile, like an app icon.
-                      The mark itself is wide (about 3:2), so the square tile is what makes it read
-                      as square; the mark keeps its shape at about 22×15 */}
-                  <div className="flex-shrink-0 h-8 w-8 rounded-md bg-gray-700 flex items-center justify-center">
-                    <img
-                      alt="Halden Nigeria Limited"
-                      src={companyLogo}
-                      className="object-contain"
-                      style={{ width: 22 }}
-                    />
-                  </div>
+                  {/* Company logo mark (no name), the square version, at 32×32 */}
+                  <img
+                    alt="Halden Nigeria Limited"
+                    src={companyLogo}
+                    className="flex-shrink-0 h-8 w-8 object-contain"
+                  />
 
                   {/* Desktop Navigation */}
                   <div className="hidden md:block ml-4">
