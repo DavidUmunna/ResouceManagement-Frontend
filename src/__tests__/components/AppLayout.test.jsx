@@ -14,7 +14,9 @@ jest.mock("../../skeletons/Navbar_skeleton", () => () => (
   <div data-testid="navbar-skeleton">Navbar Skeleton</div>
 ));
 
-jest.mock("../../components/Footer/footer", () => () => <div data-testid="footer">Footer</div>);
+jest.mock("../../components/Footer/footer", () => ({ hideOnMobile }) => (
+  <div data-testid="footer" data-hide-on-mobile={String(Boolean(hideOnMobile))}>Footer</div>
+));
 
 jest.mock("framer-motion", () => ({
   motion: {
@@ -58,6 +60,25 @@ describe("AppLayout", () => {
     expect(screen.getByTestId("outlet-content")).toBeInTheDocument();
 
     expect(screen.queryByTestId("navbar-skeleton")).not.toBeInTheDocument();
+  });
+
+  it("with the mobile bottom bar: hides the footer on mobile and pads the content for the bar", () => {
+    mockedLocation = { pathname: "/admin/dashboard", search: "" };
+
+    render(<AppLayout isLoading={false} />);
+
+    expect(screen.getByTestId("footer")).toHaveAttribute("data-hide-on-mobile", "true");
+    expect(screen.getByRole("main")).toHaveClass("pb-bottom-nav");
+  });
+
+  it("while loading (no bottom bar yet): keeps the footer on mobile", () => {
+    mockedLocation = { pathname: "/admin/dashboard", search: "" };
+
+    render(<AppLayout isLoading />);
+
+    expect(screen.getByTestId("footer")).toHaveAttribute("data-hide-on-mobile", "false");
+    expect(screen.getByRole("main")).toHaveClass("md:pb-10");
+    expect(screen.getByRole("main")).not.toHaveClass("pb-bottom-nav");
   });
 
 });

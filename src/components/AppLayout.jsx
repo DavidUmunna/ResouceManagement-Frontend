@@ -12,6 +12,8 @@ import RouteTransitionLoader from "./RouteTransitionLoader";
 function AppLayout({ isLoading = false }) {
   const location = useLocation();
   const user=useUser();
+  // The Navbar also renders the fixed bottom navigation bar on mobile
+  const hasBottomNav = !isLoading && Boolean(user);
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -24,8 +26,9 @@ function AppLayout({ isLoading = false }) {
       }
       
       {/* Animated content area */}
-      {/* md:pb-10 = the fixed footer's height (h-10), so the end of every page stays visible */}
-      <main className="flex-1 relative md:pb-10">
+      {/* Bottom padding so the end of every page stays visible: on mobile the bottom navigation
+          bar plus the home indicator (pb-bottom-nav, index.css); from md the fixed footer (h-10) */}
+      <main className={`flex-1 relative ${hasBottomNav ? "pb-bottom-nav" : "md:pb-10"}`}>
         {/* The one loading screen for every page change; see RouteTransitionLoader */}
         <RouteTransitionLoader />
         <motion.div
@@ -46,7 +49,7 @@ function AppLayout({ isLoading = false }) {
         </motion.div>
       </main>
       {/* Always rendered: hiding it while the page loads made it jump in and out */}
-      <Footer />
+      <Footer hideOnMobile={hasBottomNav} />
     </div>
   );
 }

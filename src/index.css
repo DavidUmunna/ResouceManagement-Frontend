@@ -30,3 +30,19 @@ code {
     monospace;
 }
 
+/* Safe areas: on phones with a home indicator (iPhone X and later) the bottom of the screen
+   is reserved. Needs viewport-fit=cover in public/index.html; elsewhere env() is 0. */
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+/* Content area when the mobile bottom navigation bar (h-14 = 3.5rem) is showing, so the end of
+   every page can scroll clear of it. From md up the bar is hidden and the fixed footer (h-10) is shown. */
+.pb-bottom-nav {
+  padding-bottom: calc(3.5rem + env(safe-area-inset-bottom, 0px));
+}
+@media (min-width: 768px) {
+  .pb-bottom-nav {
+    padding-bottom: 2.5rem;
+  }
+}
+

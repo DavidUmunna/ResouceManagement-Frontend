@@ -278,17 +278,22 @@ export default function Navbar() {
                       {item.name}
                     </Disclosure.Button>
                   ))}
-                  
+
                 </div>
+                {/* On mobile the footer is hidden (see Footer/footer.jsx); the copyright lives here */}
+                <p className="mt-3 border-t border-gray-700 px-5 pt-3 text-xs text-gray-500">
+                  © {new Date().getFullYear()} Halden Nigeria Ltd. All rights reserved.
+                </p>
               </div>
             </Disclosure.Panel>
           </>
         )}
       </Disclosure>
 
-      {/* Mobile Bottom Navigation */}
+      {/* Mobile Bottom Navigation: h-14 tall (AppLayout's pb-bottom-nav matches it), plus the
+          home-indicator area below the buttons (box-content + pb-safe) */}
       <motion.div
-        className="fixed bottom-0 w-full  bg-gray-800 p-0 flex  justify-around items-center border-t border-gray-700 z-50 md:hidden "
+        className="fixed bottom-0 w-full h-14 box-content pb-safe bg-gray-800 flex justify-around items-center border-t border-gray-700 z-50 md:hidden"
         initial={{ y: 100 }}
         animate={{ y: 0 }}
         transition={{ duration: 0.3 }}

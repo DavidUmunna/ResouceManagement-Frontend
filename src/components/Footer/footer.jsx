@@ -1,13 +1,19 @@
 //import { Link } from "react-router-dom";
 //import {Shield,Clipboard,MessageCircle} from "lucide-react"
-function Footer() {
+function Footer({ hideOnMobile = false }) {
   const currentYear = new Date().getFullYear();
 
   return (
-    // Desktop: pinned to the bottom of the window on every page (FOOTER_HEIGHT; AppLayout
-    // pads the content by the same amount so nothing hides behind it).
-    // Mobile: stays at the end of the page, lifted above the fixed bottom navigation bar.
-    <footer className="bg-gray-800 text-white h-10 mb-14 md:mb-0 md:fixed md:bottom-0 md:inset-x-0 md:z-10">
+    // Desktop: pinned to the bottom of the window on every page (h-10; AppLayout pads the
+    // content by the same amount so nothing hides behind it).
+    // Mobile with the bottom navigation bar (hideOnMobile): not shown, like a native app; the
+    // copyright line is at the bottom of the account menu in navBar.jsx instead.
+    // Mobile without it: at the end of the page, clear of the home indicator (pb-safe).
+    <footer
+      className={`bg-gray-800 text-white h-10 box-content pb-safe md:fixed md:bottom-0 md:inset-x-0 md:z-10 ${
+        hideOnMobile ? "hidden md:block" : ""
+      }`}
+    >
       <div className="mx-auto max-w-full h-full px-4 sm:px-6 lg:px-8">
         <div className="flex h-full justify-center items-center">
           {/* Logo and copyright */}
