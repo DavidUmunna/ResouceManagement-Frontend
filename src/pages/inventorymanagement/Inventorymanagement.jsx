@@ -4,13 +4,27 @@ import * as Sentry from '@sentry/react';
 import React, { useState, useEffect, useRef } from 'react';
 import { useUser } from '../../components/usercontext';
 import axios from "axios";
-import { Plus, Minus, Trash2, X } from "lucide-react"
+import { Plus, Minus, Trash2, X, Printer } from "lucide-react"
 import PaginationControls from '../../components/Paginationcontrols';
 import Categoryform from './Category_form';
 import CategorySelect from "./Category_select"
 import LoadingModal from "./Loading_modal"
 import { isProd } from '../../components/env';
 import InfoModal from '../../components/InfoModal';
+import { openPrintWindow, writeStockReport } from './printStock';
+
+// Items fetched per request for the printout (the backend allows up to 3500)
+const PRINT_PAGE_SIZE = 1000;
+// Safety stop for the printout's paging loop: 50 x 1000 items
+const PRINT_MAX_PAGES = 50;
+
+// The table's search and category filters; the printout uses the same ones so it matches the screen
+const matchesFilters = (item, searchTerm, selectedCategory) => {
+  const term = searchTerm?.toLowerCase() || '';
+  const nameMatch = item?.name?.toLowerCase().includes(term);
+  const descMatch = item?.description?.toLowerCase().includes(term);
+  return Boolean(nameMatch || descMatch) && (selectedCategory === 'All' || item?.category === selectedCategory);
+};
 
 const INVENTORY_INSTRUCTIONS = [
   {
@@ -36,6 +50,15 @@ const INVENTORY_INSTRUCTIONS = [
       'Nothing is saved yet: a green "Add" or red "Remove" button appears showing the change. Click it, or press Enter, to save.',
       'Press Esc or click ✕ to put the box back to the current stock.',
       'Every saved change is logged in the Activity Log panel on the right.',
+    ],
+  },
+  {
+    heading: 'Printing Stock',
+    items: [
+      'Click "Print stock" to print every item in your department on paper with the company logo, not just the page on screen.',
+      'The printout uses the search and category you have chosen, so filter first to print one category.',
+      'In the print dialog you can also choose "Save as PDF".',
+      'If nothing opens, allow pop-ups for this site in your browser and try again.',
     ],
   },
   {
@@ -79,6 +102,7 @@ const InventoryManagement = ({ setAuth , onInventoryChange,  }) => {
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [editingQuantities, setEditingQuantities] = useState({});
   const [savingIds, setSavingIds] = useState({});
+  const [printing, setPrinting] = useState(false);
   // Latest values, readable inside event handlers without waiting for a render.
   const serverQty = useRef({});  // last quantity the server confirmed, per item
   const typedQty = useRef({});   // what is in each quantity box right now
@@ -321,15 +345,53 @@ const InventoryManagement = ({ setAuth , onInventoryChange,  }) => {
     }
   };
 
+  // Every item in the department: the table only holds the current page
+  const loadAllStock = async () => {
+    const API_URL = `${process.env.REACT_APP_API_URL}/api`;
+    const all = [];
+    for (let page = 1; page <= PRINT_MAX_PAGES; page += 1) {
+      const res = await axios.get(`${API_URL}/inventory/${user.Department}`, {
+        params: { page, limit: PRINT_PAGE_SIZE },
+        withCredentials: true,
+      });
+      const batch = res.data?.data || [];
+      all.push(...batch);
+      if (!res.data?.Pagination?.hasNextPage || batch.length === 0) break;
+    }
+    return all;
+  };
+
+  // Prints the stock (with the current search and category) on company letterhead
+  const handlePrint = async () => {
+    if (printing) return;
+    // Open the window now, before any await: browsers block pop-ups opened after the click
+    const win = openPrintWindow();
+    if (!win) {
+      setError("Your browser blocked the print window. Allow pop-ups for this site and try again.");
+      return;
+    }
+    setPrinting(true);
+    setError("");
+    try {
+      const all = await loadAllStock();
+      await writeStockReport(win, {
+        items: all.filter(item => matchesFilters(item, searchTerm, selectedCategory)),
+        department: user?.Department,
+        category: selectedCategory,
+        search: (searchTerm || '').trim(),
+        printedBy: user?.name,
+      });
+    } catch (err) {
+      win.close();
+      if (isProd) Sentry.captureException(err);
+      setError("Couldn't prepare the stock report. Please try again.");
+    } finally {
+      setPrinting(false);
+    }
+  };
+
   const filteredItems = inventoryItems
-    .filter(item => {
-      const nameMatch = item?.name?.toLowerCase().includes(searchTerm?.toLowerCase() || '');
-      const descMatch = item?.description?.toLowerCase().includes(searchTerm?.toLowerCase() || '');
-      return nameMatch || descMatch;
-    })
-    .filter(item => {
-       return selectedCategory === 'All'||item?.category === selectedCategory;
-    })
+    .filter(item => matchesFilters(item, searchTerm, selectedCategory))
     .sort((a, b) => {
       const aVal = a?.[sortConfig.key];
       const bVal = b?.[sortConfig.key];
@@ -365,12 +427,23 @@ const InventoryManagement = ({ setAuth , onInventoryChange,  }) => {
                   i
                 </button>
               </div>
-              <button
-                onClick={() => setShowForm(!showForm)}
-                className="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700"
-              >
-                {showForm ? 'Cancel' : 'Add New Item'}
-              </button>
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={handlePrint}
+                  disabled={printing}
+                  className="inline-flex items-center gap-2 border border-gray-300 text-gray-700 px-4 py-2 rounded hover:bg-gray-50 disabled:opacity-60"
+                >
+                  <Printer size={18} aria-hidden="true" />
+                  {printing ? 'Preparing…' : 'Print stock'}
+                </button>
+                <button
+                  onClick={() => setShowForm(!showForm)}
+                  className="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700"
+                >
+                  {showForm ? 'Cancel' : 'Add New Item'}
+                </button>
+              </div>
             </div>
 
             {showInfo && (
