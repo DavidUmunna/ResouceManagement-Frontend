@@ -13,6 +13,7 @@ import PaginationControls from "../../components/Paginationcontrols";
 import { fetch_RBAC_ordermanagement } from '../../services/rbac_service';
 import { isProd } from "../../components/env";
 import { subscribeToForegroundMessages } from '../../firebaseConfig';
+import { isSuperAdmin } from '../../constants/roles';
 
 const OrdersDashboard = ({setAuth}) => {
   const {user}=useUser()
@@ -23,6 +24,7 @@ const OrdersDashboard = ({setAuth}) => {
   const [notificationToast, setNotificationToast] = useState(null);
   const [showAwaitingApproval, setShowAwaitingApproval] = useState(false);
   const [mineOnly, setMineOnly] = useState(false); // approver "my requests only" history filter
+  const [partialOnly, setPartialOnly] = useState(false); // "Partially approved" list (accounts staff, super admins)
   const location = useLocation();
   const handledHashRef = useRef(""); // which #order-<id> we've already scrolled to
   //const [filteredorders,setfilteredorders]=useState([])
@@ -74,7 +76,7 @@ const OrdersDashboard = ({setAuth}) => {
   // Only the newest request may update the list (a slow older search must not overwrite it)
   const latestFetchRef = useRef(0);
 
-  const fetchData = async (page=Data.pagination?.page,limit=Data.pagination?.limit,rbacData={},mineFlag=mineOnly,focusId=null) => {
+  const fetchData = async (page=Data.pagination?.page,limit=Data.pagination?.limit,rbacData={},mineFlag=mineOnly,focusId=null,partialFlag=partialOnly) => {
     const fetchId = ++latestFetchRef.current;
     const stale = () => fetchId !== latestFetchRef.current;
     setIsLoading(true);
@@ -82,9 +84,20 @@ const OrdersDashboard = ({setAuth}) => {
         const { GENERAL_ACCESS_ORDERS = [], DEPARTMENTAL_ACCESS = [], APPROVALS_LIST=[] } = rbacData;
         let response;
 
-        
+
         const API_URL = `${process.env.REACT_APP_API_URL}/api`;
-        if (GENERAL_ACCESS_ORDERS.includes(user?.role)) {
+        if (partialFlag) {
+          // Requests with at least one approval that are still waiting on other approvers
+          const res = await axios.get(`${API_URL}/v2/orders/accounts`, {
+            params: { view: "partial", ...listFilters(), page, limit },
+            headers: { "ngrok-skip-browser-warning": "true" },
+            withCredentials: true,
+          });
+          if (stale()) return;
+          response = res.data.data || [];
+          setData({ orders: response, pagination: res.data.Pagination });
+
+        } else if (GENERAL_ACCESS_ORDERS.includes(user?.role)) {
           const res = await axios.get(`${API_URL}/v2/orders`, {
               params: {
                 role:user?.role,
@@ -300,8 +313,17 @@ const OrdersDashboard = ({setAuth}) => {
   const handleToggleMine = async () => {
     const next = !mineOnly;
     setMineOnly(next);
+    if (next) setPartialOnly(false); // a different list; only one at a time
     const rbacData = await rbac_();
-    fetchData(1, Data.pagination?.limit, rbacData, next); // reset to page 1 under new filter
+    fetchData(1, Data.pagination?.limit, rbacData, next, null, next ? false : partialOnly); // reset to page 1 under new filter
+  };
+
+  const handleTogglePartial = async () => {
+    const next = !partialOnly;
+    setPartialOnly(next);
+    if (next) setMineOnly(false);
+    const rbacData = await rbac_();
+    fetchData(1, Data.pagination?.limit, rbacData, next ? false : mineOnly, null, next);
   };
 
   const handlePageChange =async (newPage) => {
@@ -342,6 +364,13 @@ const canSeeApprovalQueue = user?.canApprove;
 // "my requests only" history toggle (server-side filter, correct pagination).
 const isGeneralApprover = ADMIN_ROLES_GENERAL?.includes(user?.role);
 
+// Accounts staff and super admins get a "Partially approved" list (requests part-way through
+// approval). Mirrors ACCOUNTS_VIEW_ROLES/DEPTS on the backend's /orders/accounts route.
+const canSeePartial =
+  isSuperAdmin(user) ||
+  ["Accountant", "Financial_manager"].includes(user?.role) ||
+  ["accounts_dep", "Accounts"].includes(user?.Department);
+
 return (
   <>
   {notificationToast && (
@@ -356,7 +385,7 @@ return (
     }`}
   >
     <div className="overflow-y-auto w-full lg:w-2/3">
-      {(canSeeApprovalQueue || isGeneralApprover) && (
+      {(canSeeApprovalQueue || isGeneralApprover || canSeePartial) && (
         <div className="flex flex-wrap gap-2 mb-4 pt-6 items-center">
           {canSeeApprovalQueue && (
             <>
@@ -387,6 +416,18 @@ return (
               }`}
             >
               My requests only
+            </button>
+          )}
+          {canSeePartial && !showAwaitingApproval && (
+            <button
+              onClick={handleTogglePartial}
+              aria-pressed={partialOnly}
+              title="Requests with at least one approval that are still waiting on other approvers"
+              className={`px-4 py-2 text-sm font-medium rounded-lg transition ${
+                partialOnly ? 'bg-blue-600 text-white' : 'bg-white border border-gray-300 text-gray-600 hover:bg-gray-50'
+              }`}
+            >
+              Partially approved
             </button>
           )}
         </div>
