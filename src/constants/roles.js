@@ -32,6 +32,8 @@ export const ROUTE_ROLES = {
   'performance':       ['admin', 'global_admin', 'Director', 'human_resources'],
   // Global admins only (not Director): mirrors requireGlobalAdmin in the backend's approvalSettings routes
   'approval-settings': ['global_admin'],
+  // Global admins only (not Director): mirrors requireGlobalAdmin in the backend's usage routes
+  usage:               ['global_admin'],
   // Routes with no entry are visible to every authenticated user
 };
 

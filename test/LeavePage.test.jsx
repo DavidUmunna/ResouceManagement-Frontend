@@ -297,3 +297,31 @@ describe('Leave Allowances tab', () => {
     expect(screen.queryByRole('button', { name: 'Leave Allowances' })).not.toBeInTheDocument();
   });
 });
+
+// The links in leave emails: /admin/leave?tab=approve (next approver) and ?tab=allowances (Finance)
+describe('links from leave emails', () => {
+  const openAt = (search) => window.history.replaceState({}, '', `/admin/leave${search}`);
+  afterEach(() => window.history.replaceState({}, '', '/'));
+
+  it('?tab=approve opens the To Approve tab', async () => {
+    getAwaitingApproval.mockResolvedValue({ data: AWAITING });
+    openAt('?tab=approve');
+    render(<LeavePage />);
+    expect(await screen.findByText('Chidi Eze')).toBeInTheDocument();
+  });
+
+  it('?tab=allowances opens Leave Allowances for Finance', async () => {
+    useUser.mockReturnValue({ user: { userId: 'u1', role: 'Accountant' } });
+    openAt('?tab=allowances');
+    render(<LeavePage />);
+    expect(await screen.findByText('Allowances list')).toBeInTheDocument();
+  });
+
+  it('?tab=allowances shows the balance to someone who cannot see allowances', async () => {
+    useUser.mockReturnValue({ user: { userId: 'u1', role: 'staff' } });
+    openAt('?tab=allowances');
+    render(<LeavePage />);
+    expect(await screen.findByText('16')).toBeInTheDocument(); // the Annual balance card
+    expect(screen.queryByText('Allowances list')).not.toBeInTheDocument();
+  });
+});

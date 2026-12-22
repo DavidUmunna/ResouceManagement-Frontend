@@ -135,13 +135,22 @@ const LEAVE_INSTRUCTIONS = [
 const TABS = ['My Balance', 'Request Leave', 'My Requests', 'To Approve'];
 const ALLOWANCES_TAB = 'Leave Allowances';
 
+// Links in leave emails open a tab directly: /admin/leave?tab=approve or ?tab=allowances
+const TAB_LINKS = { approve: 'To Approve', allowances: ALLOWANCES_TAB };
+const tabFromLink = () => TAB_LINKS[new URLSearchParams(window.location.search).get('tab')] || 'My Balance';
+
 const EMPTY_SEARCH = { leaveType: '', status: '', startDate: '', endDate: '' };
 
 export default function LeavePage() {
   const user = useUser()?.user;
   const tabs = canSeeAllowances(user?.role) ? [...TABS, ALLOWANCES_TAB] : TABS;
-  const [activeTab, setActiveTab] = useState('My Balance');
+  const [activeTab, setActiveTab] = useState(tabFromLink);
   const [showInfo, setShowInfo] = useState(false);
+
+  // An allowances link opened by someone who can't see allowances: show their balance instead
+  useEffect(() => {
+    if (user && activeTab === ALLOWANCES_TAB && !canSeeAllowances(user.role)) setActiveTab('My Balance');
+  }, [user, activeTab]);
   const [balance, setBalance] = useState(null);
   const [requests, setRequests] = useState([]);
   const [balanceLoading, setBalanceLoading] = useState(false);

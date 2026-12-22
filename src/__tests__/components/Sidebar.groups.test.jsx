@@ -1,6 +1,6 @@
 /**
  * Sidebar groups: "Tools" (AI Tools, Issues) is for everyone; "Admin" (App Monitoring,
- * Approval Settings) is shown to global admins only.
+ * Approval Settings, App Usage) is shown to global admins only.
  */
 import React from "react";
 import { render, screen } from "@testing-library/react";
@@ -27,6 +27,7 @@ describe("Sidebar groups", () => {
     expect(screen.getByRole("button", { name: "Admin" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "App Monitoring" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Approval Settings" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "App Usage" })).toHaveAttribute("href", "/admin/usage");
   });
 
   it.each(["staff", "Director", "admin"])("hides the Admin group from %s", (role) => {
@@ -34,6 +35,7 @@ describe("Sidebar groups", () => {
     expect(screen.queryByRole("button", { name: "Admin" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "App Monitoring" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Approval Settings" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "App Usage" })).not.toBeInTheDocument();
   });
 
   it("no longer has the combined 'Admin & Tools' group", () => {

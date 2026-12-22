@@ -38,6 +38,7 @@ const DraftSchedules       = React.lazy(() => import("./pages/SchedulingComponen
 const FeedbackPage         = React.lazy(() => import("./pages/Feedback"));
 const PerformanceDashboard = React.lazy(() => import("./pages/Performance"));
 const ApprovalSettings     = React.lazy(() => import("./pages/ApprovalSettings"));
+const UsagePage            = React.lazy(() => import("./pages/Usage"));
 
 
 // Thin wrapper so route JSX stays readable
@@ -143,6 +144,7 @@ export default function ProtectedLayout({ isauthenticated, setisauthenticated })
           <Route path="monitoring"           element={<Guard route="monitoring"><Monitoring /></Guard>} />
           <Route path="performance"          element={<Guard route="performance"><PerformanceDashboard /></Guard>} />
           <Route path="approval-settings"    element={<Guard route="approval-settings"><ApprovalSettings /></Guard>} />
+          <Route path="usage"                element={<Guard route="usage"><UsagePage /></Guard>} />
 
           <Route path="*" element={<Navigate to="/admin/dashboard" replace />} />
 

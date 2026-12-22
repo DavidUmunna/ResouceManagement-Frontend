@@ -1,7 +1,7 @@
 import {
   PlusSquare, History, FileSearch, Truck, Building2, Briefcase, Activity,
   Brain, CalendarDays, ShieldCheck, BarChart2, TrendingUp,
-  ChevronDown, Package, Users, Wrench, Settings2, Hammer,
+  ChevronDown, Package, Users, Wrench, Settings2, Hammer, UserCheck,
 } from 'lucide-react';
 import { AiOutlineWarning } from 'react-icons/ai';
 import { FiFileText, FiTruck } from 'react-icons/fi';
@@ -60,6 +60,7 @@ const NAV_GROUPS = [
     items: [
       { name: 'App Monitoring',        to: '/admin/monitoring',          icon: Activity,        visibleTo: R.monitoring },
       { name: 'Approval Settings',     to: '/admin/approval-settings',   icon: ShieldCheck,     visibleTo: R['approval-settings'] },
+      { name: 'App Usage',             to: '/admin/usage',               icon: UserCheck,       visibleTo: R.usage },
     ],
   },
 ];
