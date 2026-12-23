@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { toast } from 'react-toastify';
 import PaymentDetailsTable from './PaymentDetailsTable';
+import { currencySymbol } from '../../constants/currency';
 import axios from 'axios';
 export const ScheduleForm = ({ initialData, onSubmit, isSubmitting }) => {
   const [filteredDetails,setFilteredDetails]=useState({
@@ -121,7 +122,7 @@ export const ScheduleForm = ({ initialData, onSubmit, isSubmitting }) => {
                       <p><strong>Date</strong> {requestId.createdAt?.split('T')[0]}</p>
                     </div>
                     <p className="text-sm text-gray-500">
-                      ₦{requestId?.products.reduce((sum,val)=>(sum=sum+val.price),0)}
+                      {currencySymbol(requestId?.currency)}{requestId?.products.reduce((sum,val)=>(sum=sum+val.price),0)}
                     </p>
                   </div>
                 </div>

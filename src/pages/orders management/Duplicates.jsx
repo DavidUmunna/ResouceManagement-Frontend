@@ -7,6 +7,7 @@ import { useUser } from '../../components/usercontext';
 import { isSuperAdmin } from '../../constants/roles';
 import { toast } from 'react-toastify';
 import { DeleteConfirmationModal } from '../../components/DeleteConfirmationModal';
+import { currencySymbol } from '../../constants/currency';
 
 const GROUPS_PER_PAGE = 5;
 
@@ -246,7 +247,7 @@ const Duplicates = ({ onOrderSelect }) => {
                               <ul className="text-sm text-gray-600">
                                 {order.products?.map((product, idx) => (
                                   <li key={idx}>
-                                    • {product.name} (Qty: {product.quantity}, ₦{product.price})
+                                    • {product.name} (Qty: {product.quantity}, {currencySymbol(order.currency)}{product.price})
                                   </li>
                                 ))}
                               </ul>

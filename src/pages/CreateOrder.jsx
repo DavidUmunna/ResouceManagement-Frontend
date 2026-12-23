@@ -8,6 +8,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useUser } from "../components/usercontext";
 import FollowUpCreatePanel from "./FollowUpCreatePanel";
 import { FiInfo } from "react-icons/fi";
+import { CURRENCIES, DEFAULT_CURRENCY, currencySymbol } from "../constants/currency";
 
 const containerVariants = {
   hidden: { opacity: 0, y: 20 },
@@ -49,6 +50,7 @@ const CreateOrder = () => {
   const [targetDepartment,setTargetDepartment]=useState("")
   const [supplier, setSupplier] = useState("Halden");
   const [products, setProducts] = useState([{ name: "", quantity: 1, price: 0 }]);
+  const [currency, setCurrency] = useState(DEFAULT_CURRENCY); // one currency for every price in the request
   const [urgency, setUrgency] = useState("");
   const [files, setFiles] = useState([]);
   const [remarks, setRemarks] = useState("");
@@ -80,7 +82,7 @@ const CreateOrder = () => {
       return;
     }
     setIdempotencyKey(newIdempotencyKey());
-  }, [Title, supplier, products, urgency, files, remarks, IsTarget, targetDepartment, isMaintenance, assetSubCategory]);
+  }, [Title, supplier, products, currency, urgency, files, remarks, IsTarget, targetDepartment, isMaintenance, assetSubCategory]);
 
   // Backend (RBAC) is the source of truth for which departments may raise
   // maintenance requests and the asset category each maps to.
@@ -144,6 +146,7 @@ const CreateOrder = () => {
   const resetForm = () => {
     setSupplier("Halden");
     setProducts([{ name: "", quantity: 1, price: 0 }]);
+    setCurrency(DEFAULT_CURRENCY);
     setUrgency("");
     setFiles([]);
     setfilenames([]);
@@ -221,6 +224,7 @@ const CreateOrder = () => {
       urgency,
       remarks,
       products,
+      currency,
       Title,
       staff,
       role,
@@ -584,6 +588,22 @@ const CreateOrder = () => {
             (<div>
 
             <h3 className="text-xl font-semibold text-gray-800 mb-2">Item Entry(At Least One Required)</h3>
+            <div className="mb-4 max-w-xs">
+              <label htmlFor="order-currency" className="block">Currency</label>
+              <select
+                id="order-currency"
+                value={currency}
+                onChange={(e) => setCurrency(e.target.value)}
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              >
+                {CURRENCIES.map((c) => (
+                  <option key={c.code} value={c.code}>
+                    {c.symbol} {c.name} ({c.code})
+                  </option>
+                ))}
+              </select>
+              <p className="text-xs text-gray-500 mt-1">All prices in this request are in this currency.</p>
+            </div>
             <AnimatePresence>
               {products.map((item, index) => (
                 <motion.div
@@ -617,15 +637,21 @@ const CreateOrder = () => {
                     />
                   </div>*/}
                   <div>
-                  <label>Unit Price(Or Total)</label>
-                  <input
-                    type="number"
-                    placeholder="Price"
-                    value={item.price}
-                    onChange={(e) => handleProductChange(index, "price", e.target.value)}
-                    required
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    />
+                  <label htmlFor={`item-price-${index}`}>Unit Price(Or Total) in {currency}</label>
+                  <div className="relative">
+                    <span className="absolute inset-y-0 left-0 pl-3 flex items-center text-gray-500 pointer-events-none" aria-hidden="true">
+                      {currencySymbol(currency)}
+                    </span>
+                    <input
+                      id={`item-price-${index}`}
+                      type="number"
+                      placeholder="Price"
+                      value={item.price}
+                      onChange={(e) => handleProductChange(index, "price", e.target.value)}
+                      required
+                      className="w-full pl-8 pr-3 py-2 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      />
+                  </div>
                   </div>
                   <motion.button
                     type="button"

@@ -190,3 +190,50 @@ describe("CreateOrder — duplicate protection", () => {
     expect(submitPurchaseOrder).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("CreateOrder — currency", () => {
+  it("prices default to naira and the request is sent as NGN", async () => {
+    submitPurchaseOrder.mockResolvedValue({ status: "created", order: { orderNumber: "PO-1" }, replayed: false });
+    render(<CreateOrder />);
+
+    expect(screen.getByLabelText("Currency")).toHaveValue("NGN");
+    expect(screen.getByText("₦")).toBeInTheDocument();
+
+    fillForm();
+    submit();
+    await waitFor(() => expect(submitPurchaseOrder).toHaveBeenCalledTimes(1));
+    expect(lastCall().orderData.currency).toBe("NGN");
+  });
+
+  it("switching currency changes the price symbol, is sent with the request, and resets after a create", async () => {
+    submitPurchaseOrder.mockResolvedValue({ status: "created", order: { orderNumber: "PO-2" }, replayed: false });
+    render(<CreateOrder />);
+    fillForm();
+
+    fireEvent.change(screen.getByLabelText("Currency"), { target: { value: "GBP" } });
+    expect(screen.getByText("£")).toBeInTheDocument();
+    expect(screen.queryByText("₦")).not.toBeInTheDocument();
+    expect(screen.getByLabelText(/Unit Price\(Or Total\) in GBP/)).toHaveValue(25000);
+
+    submit();
+    await screen.findByText(/PO-2 submitted successfully/i);
+    expect(lastCall().orderData.currency).toBe("GBP");
+    expect(screen.getByLabelText("Currency")).toHaveValue("NGN"); // form reset
+  });
+
+  it("changing only the currency counts as different content (new idempotency key)", async () => {
+    submitPurchaseOrder.mockRejectedValueOnce(new Error("Network Error"));
+    render(<CreateOrder />);
+    fillForm();
+    submit();
+    await screen.findByText(/error processing your Request/i);
+    const firstKey = lastCall().idempotencyKey;
+
+    fireEvent.change(screen.getByLabelText("Currency"), { target: { value: "USD" } });
+    submitPurchaseOrder.mockResolvedValueOnce({ status: "created", order: { orderNumber: "PO-3" }, replayed: false });
+    submit();
+    await waitFor(() => expect(submitPurchaseOrder).toHaveBeenCalledTimes(2));
+    expect(lastCall().idempotencyKey).not.toBe(firstKey);
+    expect(lastCall().orderData.currency).toBe("USD");
+  });
+});

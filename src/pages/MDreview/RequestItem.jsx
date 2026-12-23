@@ -1,3 +1,5 @@
+import { currencySymbol } from '../../constants/currency';
+
 export const RequestItem = ({ request, isSelected, onToggle }) => {
   const urgencyColor = {
     VeryUrgent: 'text-red-600',
@@ -25,7 +27,7 @@ export const RequestItem = ({ request, isSelected, onToggle }) => {
         </div>
         <div className="text-right">
           <p className="text-sm font-medium">
-            ₦{request?.products.reduce((sum, product) => sum + product.price, 0)}
+            {currencySymbol(request?.currency)}{request?.products.reduce((sum, product) => sum + product.price, 0)}
           </p>
           <p className={`text-xs ${urgencyColor}`}>
             {request.urgency}

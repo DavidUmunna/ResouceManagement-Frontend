@@ -5,6 +5,7 @@ import { toast } from "react-toastify"
 import { FiX } from "react-icons/fi"
 import { FaPlus, FaTrash } from "react-icons/fa"
 import { motion } from "framer-motion"
+import { CURRENCIES, DEFAULT_CURRENCY, currencySymbol } from "../../constants/currency"
 
 
 const EditOrderModal=({Order, Onclose,setOrders,setEditingModalId})=>{
@@ -14,6 +15,7 @@ const EditOrderModal=({Order, Onclose,setOrders,setEditingModalId})=>{
          Title:Order.Title,
         supplier:Order.supplier,
             remarks:Order.remarks,
+         currency:Order.currency || DEFAULT_CURRENCY,
          products:Order.products.map((product)=>({
 
              _id:product?._id,
@@ -163,7 +165,21 @@ const EditOrderModal=({Order, Onclose,setOrders,setEditingModalId})=>{
                     </div>
                     <div>
                         <h3 className="text-xl font-semibold text-gray-800 mb-2">Item Entry</h3>
-                               
+                        <div className="mb-4">
+                          <label htmlFor="edit-order-currency" className="block text-sm font-medium text-gray-700 mb-1">Currency</label>
+                          <select
+                            id="edit-order-currency"
+                            name="currency"
+                            value={formdata.currency}
+                            onChange={handleInputChange}
+                            className="w-full p-2 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500"
+                          >
+                            {CURRENCIES.map((c) => (
+                              <option key={c.code} value={c.code}>{c.symbol} {c.name} ({c.code})</option>
+                            ))}
+                          </select>
+                        </div>
+
                         {formdata.products.map((item, index) => (
                         <div
                           key={index}
@@ -194,7 +210,7 @@ const EditOrderModal=({Order, Onclose,setOrders,setEditingModalId})=>{
                             />
                           </div>
                           <div>
-                          <label>Unit Price</label>
+                          <label>Unit Price ({currencySymbol(formdata.currency)})</label>
                           <input
                             type="number"
                             placeholder="Price"

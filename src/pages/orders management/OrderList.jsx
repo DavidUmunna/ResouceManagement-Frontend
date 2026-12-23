@@ -34,6 +34,7 @@ import { isProd } from "../../components/env";
 import EditOrderModal from "./EditOrderModal";
 import { DeleteConfirmationModal } from "../../components/DeleteConfirmationModal";
 import { PAYMENT_ROLES, PAYMENT_DEPTS, isSuperAdmin } from "../../constants/roles";
+import { currencySymbol, DEFAULT_CURRENCY, formatMoney, orderAmount, orderNairaRate } from "../../constants/currency";
 
 // Relative time, e.g. "just now", "3 hours ago", "2 days ago"
 const timeAgo = (dateStr) => {
@@ -724,10 +725,17 @@ const OrderList = ({orders, isListLoading = false, setOrders, selectedOrderId,se
         <ul className="mt-1 space-y-1">
           {order.products?.map((item, index) => (
             <li key={index} className="text-gray-600">
-              • {item.name} (Qty: {item.quantity}, Price: ₦{item.price})
+              • {item.name} (Qty: {item.quantity}, Price: {currencySymbol(order.currency)}{item.price})
             </li>
           ))}
         </ul>
+        {order.currency && order.currency !== DEFAULT_CURRENCY && (
+          <p className="mt-1 text-xs text-gray-500">
+            {orderNairaRate(order) == null
+              ? 'Exchange rate: not available yet'
+              : `Exchange rate: ${currencySymbol(order.currency)}1 = ${formatMoney(orderNairaRate(order), DEFAULT_CURRENCY)}, fixed on the day the request was made. Total ≈ ${formatMoney(Math.round(orderAmount(order) * orderNairaRate(order)), DEFAULT_CURRENCY)}`}
+          </p>
+        )}
       </div>
 
       <div className="flex items-center gap-2">
@@ -1285,7 +1293,7 @@ const OrderList = ({orders, isListLoading = false, setOrders, selectedOrderId,se
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-gray-600 mb-1">Amount Paid (₦)</label>
+                  <label className="block text-xs font-medium text-gray-600 mb-1">Amount Paid ({currencySymbol(payModalOrder?.currency)})</label>
                   <input
                     type="number"
                     value={payForm.amount}

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useQuery, useMutation,useQueryClient } from 'react-query';
 import axios from 'axios';
 import { toast } from 'react-toastify';
+import { DEFAULT_CURRENCY, formatMoney, orderAmount, orderNairaRate } from '../../../constants/currency';
 const ScheduleCreator = ({ onSuccess }) => {
   const queryClient = useQueryClient();
   const [selectedRequests, setSelectedRequests] = useState([]);
@@ -43,11 +44,13 @@ const Requests = (approvedRequests || [])
     );
   };
 
-  const totalAmount = selectedRequests.reduce(
-    (sum, req) => sum + req.products.reduce(
-      (s, p) => s + (p.price * p.quantity), 0
-    ), 0
-  );
+  // In naira: each request at the rate it kept from the day it was made.
+  // A non-naira request with no rate yet is left out (and flagged below).
+  const totalAmount = Math.round(selectedRequests.reduce((sum, req) => {
+    const rate = orderNairaRate(req);
+    return rate == null ? sum : sum + orderAmount(req) * rate;
+  }, 0) * 100) / 100;
+  const unratedCount = selectedRequests.filter((req) => orderNairaRate(req) == null).length;
 
   const handleSubmit = () => {
     createSchedule.mutate({
@@ -105,9 +108,16 @@ const Requests = (approvedRequests || [])
                     <p className="text-sm font-medium mr-6 text-gray-500">
                       {request.createdAt.split('T')[0]}
                     </p>
-                    <p className="text-sm font-medium">
-                      ₦{request.products.reduce((sum, p) => sum + (p.price * p.quantity), 0).toLocaleString()}
-                    </p>
+                    <div className="text-sm font-medium">
+                      <p>{formatMoney(orderAmount(request), request.currency)}</p>
+                      {request.currency && request.currency !== DEFAULT_CURRENCY && (
+                        <p className="text-xs text-gray-500">
+                          {orderNairaRate(request) == null
+                            ? 'no naira rate yet'
+                            : `≈ ${formatMoney(Math.round(orderAmount(request) * orderNairaRate(request)), DEFAULT_CURRENCY)}`}
+                        </p>
+                      )}
+                    </div>
                    
                     </div>
                 </label>
@@ -127,6 +137,11 @@ const Requests = (approvedRequests || [])
           <p className="font-medium text-blue-600">
             ₦{totalAmount.toLocaleString()}
           </p>
+          {unratedCount > 0 && (
+            <p className="text-xs text-orange-600">
+              {unratedCount} request{unratedCount === 1 ? '' : 's'} not included: no exchange rate yet
+            </p>
+          )}
         </div>
       </div>
 
