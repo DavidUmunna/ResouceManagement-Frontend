@@ -2,6 +2,9 @@
  * "Partially approved" on the requests page: accounts staff and super admins can switch the list
  * to requests that have at least one approval and are still waiting on other approvers
  * (GET /v2/orders/accounts?view=partial). Other users don't get the button.
+ *
+ * "Pending": global admins (only) can switch to requests nobody has approved yet
+ * (GET /v2/orders/accounts?view=pending).
  */
 import React from "react";
 import { render, screen, waitFor } from "@testing-library/react";
@@ -32,8 +35,11 @@ jest.mock("../../services/OrderService", () => ({
   get_user_orders: jest.fn().mockResolvedValue({ orders: { data: [], Pagination: { page: 1, limit: 10, total: 0 } } }),
 }));
 jest.mock("../../firebaseConfig", () => ({ subscribeToForegroundMessages: () => () => {} }));
-jest.mock("../../pages/orders management/OrderList", () => ({ orders }) => (
-  <ul aria-label="Requests">{orders.map((o) => <li key={o._id}>{o.Title}</li>)}</ul>
+jest.mock("../../pages/orders management/OrderList", () => ({ orders, error }) => (
+  <>
+    <ul aria-label="Requests">{orders.map((o) => <li key={o._id}>{o.Title}</li>)}</ul>
+    {error && <p role="alert">{error}</p>}
+  </>
 ));
 jest.mock("../../pages/orders management/Duplicates", () => () => null);
 jest.mock("../../pages/orders management/UnresolvedOrdersList", () => () => null);
@@ -48,9 +54,10 @@ const page = (titles) => ({
 const listCalls = () => axios.get.mock.calls.filter(([url]) => /\/v2\/orders(\/accounts)?$/.test(url));
 const lastCall = () => listCalls().at(-1);
 
-// Answers like the server: the partial view, the accounts list, or everything
+// Answers like the server: the partial or pending view, the accounts list, or everything
+const ACCOUNTS_LISTS = { partial: ["Half approved"], pending: ["Nobody approved yet"] };
 const serve = () => axios.get.mockImplementation(async (url, { params = {} } = {}) => {
-  if (/\/accounts$/.test(url)) return page(params.view === "partial" ? ["Half approved"] : ["Two approvals"]);
+  if (/\/accounts$/.test(url)) return page(ACCOUNTS_LISTS[params.view] || ["Two approvals"]);
   return page(["Everyone's request"]);
 });
 
@@ -111,7 +118,7 @@ it("also gives Directors the button (same full access as global admins)", async 
 it("is not offered to other staff", async () => {
   mockUser = { role: "staff", userId: "u4", Department: "IT", canApprove: false };
   renderPage();
-  await waitFor(() => expect(screen.getByRole("list", { name: "Requests" })).toBeInTheDocument());
+  expect(await screen.findByRole("list", { name: "Requests" })).toBeInTheDocument();
 
   expect(screen.queryByRole("button", { name: "Partially approved" })).not.toBeInTheDocument();
 });
@@ -136,4 +143,98 @@ it("turns 'My requests only' off when switched on, and the other way round", asy
   expect(lastCall()[0]).toMatch(/\/v2\/orders$/);
   expect(lastCall()[1].params).toMatchObject({ mine: "true" });
   expect(partial).toHaveAttribute("aria-pressed", "false");
+});
+
+describe("Pending (requests nobody has approved yet)", () => {
+  const admin = () => { mockUser = { role: "global_admin", userId: "u1", Department: "IT", canApprove: true }; };
+
+  it("lets a global admin switch to pending requests and back", async () => {
+    admin();
+    renderPage();
+    await screen.findByText("Everyone's request");
+
+    const button = screen.getByRole("button", { name: "Pending" });
+    expect(button).toHaveAttribute("aria-pressed", "false");
+    await userEvent.click(button);
+
+    expect(await screen.findByText("Nobody approved yet")).toBeInTheDocument();
+    expect(lastCall()[0]).toMatch(/\/v2\/orders\/accounts$/);
+    expect(lastCall()[1].params).toMatchObject({ view: "pending", page: 1 });
+    expect(button).toHaveAttribute("aria-pressed", "true");
+
+    await userEvent.click(button);
+    expect(await screen.findByText("Everyone's request")).toBeInTheDocument();
+    expect(lastCall()[0]).toMatch(/\/v2\/orders$/);
+  });
+
+  it.each([
+    ["accountants", { role: "Accountant", Department: "accounts_dep" }],
+    ["accounts department staff", { role: "staff", Department: "accounts_dep" }],
+    ["Directors", { role: "Director", Department: "Administration" }],
+    ["other staff", { role: "staff", Department: "IT" }],
+  ])("is not offered to %s", async (_who, fields) => {
+    mockUser = { userId: "u9", canApprove: true, ...fields };
+    renderPage();
+    // The button depends only on the role, so it is decided on the first render
+    expect(await screen.findByRole("list", { name: "Requests" })).toBeInTheDocument();
+
+    expect(screen.queryByRole("button", { name: "Pending" })).not.toBeInTheDocument();
+  });
+
+  it("is one list at a time with Partially approved and My requests only", async () => {
+    admin();
+    renderPage();
+    await screen.findByText("Everyone's request");
+    const pending = screen.getByRole("button", { name: "Pending" });
+    const partial = screen.getByRole("button", { name: "Partially approved" });
+    const mine = screen.getByRole("button", { name: "My requests only" });
+
+    await userEvent.click(partial);
+    await screen.findByText("Half approved");
+    await userEvent.click(pending);
+    await screen.findByText("Nobody approved yet");
+    expect(lastCall()[1].params).toMatchObject({ view: "pending" });
+    expect(partial).toHaveAttribute("aria-pressed", "false");
+
+    await userEvent.click(mine);
+    await screen.findByText("Everyone's request");
+    expect(lastCall()[1].params).toMatchObject({ mine: "true" });
+    expect(lastCall()[1].params.view).toBeUndefined();
+    expect(pending).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("a refusal from the server is shown as a message and does not sign you out", async () => {
+    admin();
+    axios.get.mockImplementation(async (url, { params = {} } = {}) => {
+      if (/\/accounts$/.test(url) && params.view === "pending") {
+        return Promise.reject({ response: { status: 403, data: { message: "Only global admins can view pending requests" } } });
+      }
+      return page(["Everyone's request"]);
+    });
+    renderPage();
+    await screen.findByText("Everyone's request");
+
+    await userEvent.click(screen.getByRole("button", { name: "Pending" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Only global admins can view pending requests");
+    expect(screen.queryByText(/session expired/i)).not.toBeInTheDocument();
+  });
+
+  // What happened against a backend still running the old code, which refused view=pending
+  it("when the list can't be loaded, the previous list is not left showing under Pending", async () => {
+    admin();
+    axios.get.mockImplementation(async (url, { params = {} } = {}) => {
+      if (/\/accounts$/.test(url) && params.view === "pending") {
+        return Promise.reject({ response: { status: 400, data: { message: "view must be partial" } } });
+      }
+      return page(["Approved request"]);
+    });
+    renderPage();
+    await screen.findByText("Approved request");
+
+    await userEvent.click(screen.getByRole("button", { name: "Pending" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Failed to load orders");
+    expect(screen.queryByText("Approved request")).not.toBeInTheDocument();
+  });
 });

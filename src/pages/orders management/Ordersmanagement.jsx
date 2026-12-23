@@ -24,7 +24,10 @@ const OrdersDashboard = ({setAuth}) => {
   const [notificationToast, setNotificationToast] = useState(null);
   const [showAwaitingApproval, setShowAwaitingApproval] = useState(false);
   const [mineOnly, setMineOnly] = useState(false); // approver "my requests only" history filter
-  const [partialOnly, setPartialOnly] = useState(false); // "Partially approved" list (accounts staff, super admins)
+  // Another list from /orders/accounts, or null for the usual one:
+  //   "partial"  Partially approved (accounts staff, super admins)
+  //   "pending"  Pending, nobody has approved yet (global admins)
+  const [accountsView, setAccountsView] = useState(null);
   const location = useLocation();
   const handledHashRef = useRef(""); // which #order-<id> we've already scrolled to
   //const [filteredorders,setfilteredorders]=useState([])
@@ -76,7 +79,7 @@ const OrdersDashboard = ({setAuth}) => {
   // Only the newest request may update the list (a slow older search must not overwrite it)
   const latestFetchRef = useRef(0);
 
-  const fetchData = async (page=Data.pagination?.page,limit=Data.pagination?.limit,rbacData={},mineFlag=mineOnly,focusId=null,partialFlag=partialOnly) => {
+  const fetchData = async (page=Data.pagination?.page,limit=Data.pagination?.limit,rbacData={},mineFlag=mineOnly,focusId=null,viewFlag=accountsView) => {
     const fetchId = ++latestFetchRef.current;
     const stale = () => fetchId !== latestFetchRef.current;
     setIsLoading(true);
@@ -86,10 +89,10 @@ const OrdersDashboard = ({setAuth}) => {
 
 
         const API_URL = `${process.env.REACT_APP_API_URL}/api`;
-        if (partialFlag) {
-          // Requests with at least one approval that are still waiting on other approvers
+        if (viewFlag) {
+          // "partial": at least one approval, still waiting on others. "pending": nobody has approved yet.
           const res = await axios.get(`${API_URL}/v2/orders/accounts`, {
-            params: { view: "partial", ...listFilters(), page, limit },
+            params: { view: viewFlag, ...listFilters(), page, limit },
             headers: { "ngrok-skip-browser-warning": "true" },
             withCredentials: true,
           });
@@ -192,11 +195,19 @@ const OrdersDashboard = ({setAuth}) => {
           throw new Error("Invalid data format");
         }
       } catch (err) {
-        if (err.response?.status===401|| err.response?.status===403){
+        if (stale()) return; // a newer request has the list now; this one's failure doesn't matter
+        // Don't leave the previous list on screen under the newly chosen button
+        // (e.g. everyone's requests shown as "Pending")
+        setOrders([]);
+        setData((prev) => ({ ...prev, orders: [], pagination: { ...prev.pagination, total: 0, totalPages: 0 } }));
+        // Only a 401 means the session is over; a 403 is a refusal to show this list
+        if (err.response?.status===401){
           setError("Session expired. Please log in again.");
 
-          
-          window.location.href = '/adminlogin'; 
+
+          window.location.href = '/adminlogin';
+        }else if (err.response?.status===403){
+          setError(err.response?.data?.message || "You don't have access to this list.");
         }else{
           
           if(isProd)Sentry.captureException(err);
@@ -313,14 +324,15 @@ const OrdersDashboard = ({setAuth}) => {
   const handleToggleMine = async () => {
     const next = !mineOnly;
     setMineOnly(next);
-    if (next) setPartialOnly(false); // a different list; only one at a time
+    if (next) setAccountsView(null); // a different list; only one at a time
     const rbacData = await rbac_();
-    fetchData(1, Data.pagination?.limit, rbacData, next, null, next ? false : partialOnly); // reset to page 1 under new filter
+    fetchData(1, Data.pagination?.limit, rbacData, next, null, next ? null : accountsView); // reset to page 1 under new filter
   };
 
-  const handleTogglePartial = async () => {
-    const next = !partialOnly;
-    setPartialOnly(next);
+  // "Partially approved" and "Pending" each switch their list on, or back off to the usual one
+  const handleToggleView = async (view) => {
+    const next = accountsView === view ? null : view;
+    setAccountsView(next);
     if (next) setMineOnly(false);
     const rbacData = await rbac_();
     fetchData(1, Data.pagination?.limit, rbacData, next ? false : mineOnly, null, next);
@@ -371,6 +383,10 @@ const canSeePartial =
   ["Accountant", "Financial_manager"].includes(user?.role) ||
   ["accounts_dep", "Accounts"].includes(user?.Department);
 
+// Global admins get a "Pending" list: requests nobody has approved yet.
+// Mirrors the pending view on the backend's /orders/accounts route.
+const canSeePending = user?.role === "global_admin";
+
 return (
   <>
   {notificationToast && (
@@ -385,7 +401,7 @@ return (
     }`}
   >
     <div className="overflow-y-auto w-full lg:w-2/3">
-      {(canSeeApprovalQueue || isGeneralApprover || canSeePartial) && (
+      {(canSeeApprovalQueue || isGeneralApprover || canSeePartial || canSeePending) && (
         <div className="flex flex-wrap gap-2 mb-4 pt-6 items-center">
           {canSeeApprovalQueue && (
             <>
@@ -420,14 +436,26 @@ return (
           )}
           {canSeePartial && !showAwaitingApproval && (
             <button
-              onClick={handleTogglePartial}
-              aria-pressed={partialOnly}
+              onClick={() => handleToggleView("partial")}
+              aria-pressed={accountsView === "partial"}
               title="Requests with at least one approval that are still waiting on other approvers"
               className={`px-4 py-2 text-sm font-medium rounded-lg transition ${
-                partialOnly ? 'bg-blue-600 text-white' : 'bg-white border border-gray-300 text-gray-600 hover:bg-gray-50'
+                accountsView === "partial" ? 'bg-blue-600 text-white' : 'bg-white border border-gray-300 text-gray-600 hover:bg-gray-50'
               }`}
             >
               Partially approved
+            </button>
+          )}
+          {canSeePending && !showAwaitingApproval && (
+            <button
+              onClick={() => handleToggleView("pending")}
+              aria-pressed={accountsView === "pending"}
+              title="Requests still pending that nobody has approved yet"
+              className={`px-4 py-2 text-sm font-medium rounded-lg transition ${
+                accountsView === "pending" ? 'bg-blue-600 text-white' : 'bg-white border border-gray-300 text-gray-600 hover:bg-gray-50'
+              }`}
+            >
+              Pending
             </button>
           )}
         </div>

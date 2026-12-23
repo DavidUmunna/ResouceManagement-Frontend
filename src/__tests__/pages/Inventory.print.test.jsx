@@ -53,10 +53,17 @@ beforeEach(() => {
   axios.get.mockImplementation((url, config) => {
     if (url.endsWith("/inventory/categories")) return Promise.resolve({ data: { data: { categories: [] } } });
     if (url.endsWith("/inventory/activities")) return Promise.resolve({ data: { data: [] } });
-    if (config?.params?.limit === 1000) return Promise.resolve({ data: printPages[config.params.page - 1] });
+    if (config?.params?.limit === 1000) return Promise.resolve({ data: searchedPage(config.params) });
     return Promise.resolve({ data: { data: SCREEN_PAGE, Pagination: { page: 1, limit: 10, total: 1 } } });
   });
 });
+
+// The server applies the search to the printout's pages, as it does for the table
+const searchedPage = ({ page, search }) => {
+  const result = printPages[page - 1];
+  if (!search) return result;
+  return { ...result, data: result.data.filter((i) => i.name.toLowerCase().includes(search.toLowerCase())) };
+};
 
 afterEach(() => {
   window.open.mockRestore?.();
@@ -107,6 +114,8 @@ describe("Inventory: Print stock", () => {
     fireEvent.click(button);
     await waitFor(() => expect(win.print).toHaveBeenCalled());
 
+    // Sent straight away, without waiting for the table's search to catch up
+    printRequests().forEach((req) => expect(req.params).toMatchObject({ search: "boots" }));
     const html = win.report();
     expect(html).toContain("Safety boots");
     expect(html).not.toContain("Helmets");

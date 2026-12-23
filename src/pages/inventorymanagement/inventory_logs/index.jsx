@@ -9,15 +9,39 @@ import PaginationControls from '../../../components/Paginationcontrols';
 import IconAction from '../../../components/IconAction';
 import { FiPlus } from 'react-icons/fi';
 import printReport from './PrintReport';
-import CategoryForm from '../Category_form';
 import CategorySelect from '../Category_select';
 import { categoriesFor } from '../categoryAccess';
 import ExcelExport from './Excelexport';
 import { isProd } from '../../../components/env';
 
 const API_URL = `${process.env.REACT_APP_API_URL}/api`;
-const REQUEST = { withCredentials: true, headers: { "ngrok-skip-browser-warning": "true" } };
+// withXSRFToken: the server checks a CSRF token on log saves and deletes,
+// and axios only sends it (the XSRF-TOKEN cookie, as the X-XSRF-TOKEN
+// header) to another origin when told to. The API runs on another origin.
+const REQUEST = { withCredentials: true, withXSRFToken: true, headers: { "ngrok-skip-browser-warning": "true" } };
 
+// The server refused a save or delete because the CSRF token was missing or stale.
+const isCsrfRefusal = (err) => err.response?.status === 403 && /csrf/i.test(err.response?.data?.error || '');
+
+const CSRF_MESSAGE = 'The server refused this for security reasons. Reload the page and try again.';
+
+// What went wrong, in words the person can act on.
+const errorMessage = (err, fallback) =>
+  isCsrfRefusal(err) ? CSRF_MESSAGE : err.response?.data?.message || err.response?.data?.error || fallback;
+
+// Sends a save or delete; if the CSRF token was refused, fetches a fresh
+// one and tries once more.
+const withCsrfRetry = async (send) => {
+  try {
+    return await send();
+  } catch (err) {
+    if (!isCsrfRefusal(err)) throw err;
+    await axios.get(`${API_URL}/csrf-token`, REQUEST);
+    return send();
+  }
+};
+
+// No category: a log takes it from the item picked (the server copies it).
 const EMPTY_FORM = {
   Staff_Name: '',
   item: '',
@@ -25,9 +49,11 @@ const EMPTY_FORM = {
   quantity: '',
   purpose: '',
   status: 'pending',
-  category: '',
   Department: '',
 };
+
+// "HSE_materials" -> "HSE materials", for the item list's group headings
+const categoryLabel = (name) => (name || 'Other').replace(/_/g, ' ');
 
 // Values must match the Department enum in the backend's inventory_logs model.
 const DEPARTMENTS = [
@@ -81,6 +107,8 @@ const InventoryLogs = () => {
   const [categories, setcategories] = useState([]);
   // Items from inventory management that a log can be recorded against.
   const [inventoryItems, setInventoryItems] = useState([]);
+  // Narrows the form's item list by name or SKU.
+  const [itemSearch, setItemSearch] = useState('');
 
   const [searchTerm, setSearchTerm] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
@@ -88,8 +116,10 @@ const InventoryLogs = () => {
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [showmodal, setshowmodal] = useState(false);
 
+  // Only a 401 means the session is over. A 403 is a refusal (a CSRF token
+  // or a permission), shown as a message; it must not sign the person out.
   const handleRequestError = (err, message) => {
-    if (err.response?.status === 401 || err.response?.status === 403) {
+    if (err.response?.status === 401) {
       setError("Session expired. Please log in again.");
       localStorage.removeItem('sessionId');
       window.location.href = '/adminlogin';
@@ -138,6 +168,17 @@ const InventoryLogs = () => {
     }
   };
 
+  // Saving or deleting a log changes the items' stock, so the picker's
+  // "N in stock" is reloaded afterwards.
+  const refreshStock = async () => {
+    try {
+      const res = await axios.get(`${API_URL}/inventorylogs/items`, REQUEST);
+      setInventoryItems(Array.isArray(res.data?.data) ? res.data.data : []);
+    } catch (err) {
+      handleRequestError(err, 'failed to reload inventory items');
+    }
+  };
+
   useEffect(() => {
     fetchLookups();
   }, []);
@@ -157,18 +198,21 @@ const InventoryLogs = () => {
     setEditingItem(null);
     setFormData(EMPTY_FORM);
     setFormError('');
+    setItemSearch('');
   };
 
   const openNewForm = () => {
     setEditingItem(null);
     setFormData(EMPTY_FORM);
     setFormError('');
+    setItemSearch('');
     setShowForm(true);
   };
 
   const setupEdit = (log) => {
     setEditingItem(log);
     setFormError('');
+    setItemSearch('');
     setFormData({
       Staff_Name: log.Staff_Name || '',
       item: log.item || '',
@@ -176,7 +220,6 @@ const InventoryLogs = () => {
       quantity: log.quantity ?? '',
       purpose: log.purpose || '',
       status: log.status || 'pending',
-      category: log.category || '',
       Department: log.Department || '',
     });
     setShowForm(true);
@@ -189,16 +232,17 @@ const InventoryLogs = () => {
     setFormError('');
     try {
       if (editingItem) {
-        await axios.put(`${API_URL}/inventorylogs/${editingItem._id}`, formData, REQUEST);
+        await withCsrfRetry(() => axios.put(`${API_URL}/inventorylogs/${editingItem._id}`, formData, REQUEST));
         await fetchLogs();
       } else {
-        await axios.post(`${API_URL}/inventorylogs/create`, formData, REQUEST);
+        await withCsrfRetry(() => axios.post(`${API_URL}/inventorylogs/create`, formData, REQUEST));
         // A new log is the newest, so it shows at the top of page 1.
         await fetchLogs(1, pagination.limit);
       }
       closeForm();
+      refreshStock();
     } catch (err) {
-      setFormError(err.response?.data?.message || 'Could not save the record. Please try again.');
+      setFormError(errorMessage(err, 'Could not save the record. Please try again.'));
       handleRequestError(err, editingItem ? 'Update Failed' : 'failed to create entry');
     } finally {
       setSaving(false);
@@ -206,55 +250,69 @@ const InventoryLogs = () => {
   };
 
   const handleDelete = async (log) => {
-    if (!window.confirm(`Delete the log for ${log.inventory_item || 'this item'} (${log.Staff_Name || 'unknown'})?`)) return;
+    const backInStock = log.stockTaken > 0
+      ? ` The ${log.stockTaken} ${log.inventory_item || 'items'} it gave out will go back into stock.`
+      : '';
+    if (!window.confirm(`Delete the log for ${log.inventory_item || 'this item'} (${log.Staff_Name || 'unknown'})?${backInStock}`)) return;
     try {
-      await axios.delete(`${API_URL}/inventorylogs/${log._id}`, REQUEST);
+      await withCsrfRetry(() => axios.delete(`${API_URL}/inventorylogs/${log._id}`, REQUEST));
+      refreshStock();
       if (editingItem?._id === log._id) closeForm();
       // Step back a page when the last row of a page is deleted.
       const page = logs.length === 1 && pagination.page > 1 ? pagination.page - 1 : pagination.page;
       await fetchLogs(page, pagination.limit);
     } catch (err) {
-      setError(err.response?.data?.message || 'Could not delete the log. Please try again.');
+      setError(errorMessage(err, 'Could not delete the log. Please try again.'));
       handleRequestError(err, 'failed to delete entry');
     }
   };
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
-    setFormData((prev) => {
-      const next = { ...prev, [name]: value };
-      // Switching category drops an item picked from another category.
-      if (name === 'category' && prev.item) {
-        const picked = inventoryItems.find((i) => i._id === prev.item);
-        if (picked && value && picked.category !== value) {
-          next.item = '';
-          next.inventory_item = '';
-        }
-      }
-      return next;
-    });
+    setFormData((prev) => ({ ...prev, [name]: value }));
   };
 
-  // Picking an item fills in its name and category from the inventory list.
+  // Picking an item fills in its name from the inventory list.
   const handleItemChange = (e) => {
     const picked = inventoryItems.find((i) => i._id === e.target.value);
     setFormData((prev) => ({
       ...prev,
       item: picked?._id || '',
       inventory_item: picked?.name || '',
-      category: picked?.category || prev.category,
     }));
   };
 
-  // Items the user may pick: their allowed categories, narrowed to the
-  // chosen category when one is set.
+  // Items the user may pick: those in the categories they can see.
   const allowedCategoryNames = categoriesFor(user, categories).map((c) => c.name);
-  const pickableItems = inventoryItems.filter((i) =>
-    allowedCategoryNames.includes(i.category) &&
-    (!formData.category || i.category === formData.category)
-  );
+  const allowedItems = inventoryItems.filter((i) => allowedCategoryNames.includes(i.category));
+  // The "Find item" box narrows the list; the picked item always stays in it.
+  const itemTerm = itemSearch.trim().toLowerCase();
+  const pickableItems = itemTerm
+    ? allowedItems.filter((i) => i._id === formData.item ||
+        `${i.name} ${i.sku || ''}`.toLowerCase().includes(itemTerm))
+    : allowedItems;
+  // Grouped under their category, in the order the server sorted them.
+  const itemGroups = pickableItems.reduce((groups, i) => {
+    const last = groups[groups.length - 1];
+    if (last && last.category === i.category) last.items.push(i);
+    else groups.push({ category: i.category, items: [i] });
+    return groups;
+  }, []);
   // An older log typed by hand, with no link to the inventory list.
   const isUnlinkedLog = Boolean(editingItem && !editingItem.item);
+
+  // How many of the picked item can go out: the stock, plus what this log
+  // already holds when editing it.
+  const pickedItem = inventoryItems.find((i) => i._id === formData.item);
+  // Logs saved before stock was linked to logs never change it.
+  const isOlderLog = Boolean(editingItem && editingItem.stockTaken == null);
+  const heldByThisLog = editingItem && editingItem.item === formData.item ? editingItem.stockTaken || 0 : 0;
+  const stockHint = !pickedItem ? ''
+    : isOlderLog ? `${pickedItem.quantity} in stock. This log is older than the stock link, so saving it won't change the stock.`
+    : formData.status === 'returned'
+      ? (heldByThisLog > 0 ? `Saving puts the ${heldByThisLog} back into stock.` : 'Returned items are not taken off the stock.')
+    : heldByThisLog > 0 ? `${pickedItem.quantity} in stock, plus the ${heldByThisLog} this log already has.`
+    : `${pickedItem.quantity} in stock. Saving takes them off the stock.`;
 
   if (initialLoading) {
     return <div className="p-8 flex justify-center items-center min-h-screen">
@@ -289,13 +347,16 @@ const InventoryLogs = () => {
               </div>
 
               <div>
-                <label htmlFor="log-department" className={LABEL}>Department</label>
+                <label htmlFor="log-department" className={LABEL}>
+                  Department <span className="text-red-500">*</span>
+                </label>
                 <select
                   id="log-department"
                   name="Department"
                   value={formData.Department}
                   onChange={handleInputChange}
                   className={INPUT}
+                  required
                 >
                   <option value="">Select Department</option>
                   {DEPARTMENTS.map(([value, label]) => (
@@ -305,15 +366,19 @@ const InventoryLogs = () => {
               </div>
 
               <div>
-                <CategoryForm user={user} categories={categories}
-                  formdata={formData} handleInputChange={handleInputChange}
-                />
-              </div>
-
-              <div>
                 <label htmlFor="log-item" className={LABEL}>
                   Item <span className="text-red-500">*</span>
                 </label>
+                <input
+                  type="search"
+                  aria-label="Find item"
+                  placeholder="Find item by name or SKU..."
+                  value={itemSearch}
+                  onChange={(e) => setItemSearch(e.target.value)}
+                  // Enter here only searches; it must not save the half-filled form
+                  onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }}
+                  className={`${INPUT} mb-2`}
+                />
                 <select
                   id="log-item"
                   name="item"
@@ -327,15 +392,21 @@ const InventoryLogs = () => {
                       ? `${formData.inventory_item} (typed by hand, pick to link)`
                       : 'Select an item from inventory'}
                   </option>
-                  {pickableItems.map((i) => (
-                    <option key={i._id} value={i._id}>
-                      {i.name} ({i.sku}) · {i.quantity} in stock
-                    </option>
+                  {itemGroups.map((group) => (
+                    <optgroup key={group.category} label={categoryLabel(group.category)}>
+                      {group.items.map((i) => (
+                        <option key={i._id} value={i._id}>
+                          {i.name} ({i.sku}) · {i.quantity} in stock
+                        </option>
+                      ))}
+                    </optgroup>
                   ))}
                 </select>
                 {pickableItems.length === 0 && (
                   <p className="mt-1 text-xs text-gray-500">
-                    No inventory items{formData.category ? ' in this category' : ''}. Add them in Inventory Management first.
+                    {itemTerm && allowedItems.length > 0
+                      ? `No items match “${itemSearch.trim()}”.`
+                      : 'No inventory items yet. Add them in Inventory Management first.'}
                   </p>
                 )}
               </div>
@@ -353,8 +424,12 @@ const InventoryLogs = () => {
                   min="1"
                   step="1"
                   className={INPUT}
+                  aria-describedby={stockHint ? 'log-quantity-hint' : undefined}
                   required
                 />
+                {stockHint && (
+                  <p id="log-quantity-hint" className="mt-1 text-xs text-gray-500">{stockHint}</p>
+                )}
               </div>
 
               <div>
@@ -366,9 +441,9 @@ const InventoryLogs = () => {
                   onChange={handleInputChange}
                   className={INPUT}
                 >
-                  <option value="pending">Pending</option>
-                  <option value="completed">Completed</option>
-                  <option value="returned">Returned</option>
+                  <option value="pending">Pending (given out, coming back)</option>
+                  <option value="completed">Completed (given out, not coming back)</option>
+                  <option value="returned">Returned (back in stock)</option>
                 </select>
               </div>
             </div>
@@ -433,6 +508,7 @@ const InventoryLogs = () => {
                   selectedCategory={selectedCategory}
                   setSelectedCategory={setSelectedCategory}
                   className=""
+                  placeholder="Search person, item, purpose..."
                 />
               </div>
 

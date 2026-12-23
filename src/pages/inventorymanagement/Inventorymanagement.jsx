@@ -18,19 +18,18 @@ const PRINT_PAGE_SIZE = 1000;
 // Safety stop for the printout's paging loop: 50 x 1000 items
 const PRINT_MAX_PAGES = 50;
 
-// The table's search and category filters; the printout uses the same ones so it matches the screen
-const matchesFilters = (item, searchTerm, selectedCategory) => {
-  const term = searchTerm?.toLowerCase() || '';
-  const nameMatch = item?.name?.toLowerCase().includes(term);
-  const descMatch = item?.description?.toLowerCase().includes(term);
-  return Boolean(nameMatch || descMatch) && (selectedCategory === 'All' || item?.category === selectedCategory);
-};
+// The search box and category as request params, applied by the server so
+// they cover every page. The table and the printout send the same ones.
+const listFilters = (search, category) => ({
+  ...(search ? { search } : {}),
+  ...(category && category !== 'All' ? { category } : {}),
+});
 
 const INVENTORY_INSTRUCTIONS = [
   {
     heading: 'Browsing Inventory',
     items: [
-      'Items are listed in the table filtered to your department. Use the search box to find by name or description.',
+      'Items are listed in the table filtered to your department. Use the search box to find an item by name, SKU or category; it searches every page.',
       'Use the category dropdown to show only items in a specific category.',
       'Click a column header to sort the list by that field.',
       'Expand a row to see full details including SKU and last-updated timestamp.',
@@ -50,6 +49,7 @@ const INVENTORY_INSTRUCTIONS = [
       'Nothing is saved yet: a green "Add" or red "Remove" button appears showing the change. Click it, or press Enter, to save.',
       'Press Esc or click ✕ to put the box back to the current stock.',
       'Every saved change is logged in the Activity Log panel on the right.',
+      'Items given out in Inventory Logs come off the stock by themselves, and go back when the log is marked Returned or deleted, so there is no need to change them here as well.',
     ],
   },
   {
@@ -99,6 +99,8 @@ const InventoryManagement = ({ setAuth , onInventoryChange,  }) => {
   const [sortConfig, setSortConfig] = useState({ key: 'lastUpdated', direction: 'desc' });
   const [expandedItem, setExpandedItem] = useState(null);
   const [searchTerm, setSearchTerm] = useState('');
+  // The search sent to the server, a moment after typing stops.
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [editingQuantities, setEditingQuantities] = useState({});
   const [savingIds, setSavingIds] = useState({});
@@ -107,16 +109,17 @@ const InventoryManagement = ({ setAuth , onInventoryChange,  }) => {
   const serverQty = useRef({});  // last quantity the server confirmed, per item
   const typedQty = useRef({});   // what is in each quantity box right now
   const savingRef = useRef({});  // items with a save in flight
-  
+  const latestFetch = useRef(0);  // only the newest list request may fill the table
+
   const fetchData = async (page=data.pagination?.page,limit=data.pagination?.limit) => {
-    
+    const fetchId = ++latestFetch.current;
     try {
-      
+
       const token = localStorage.getItem('sessionId');
       const API_URL = `${process.env.REACT_APP_API_URL}/api`;
       const [inventoryRes, categoriesRes] = await Promise.all([
         
-        axios.get(`${API_URL}/inventory/${user.Department}`, { params: { page, limit },
+        axios.get(`${API_URL}/inventory/${user.Department}`, { params: { page, limit, ...listFilters(debouncedSearch, selectedCategory) },
             headers: {
               Authorization: `Bearer ${token}`,
               "ngrok-skip-browser-warning": "true",
@@ -131,6 +134,8 @@ const InventoryManagement = ({ setAuth , onInventoryChange,  }) => {
             withCredentials: true,
           }),
         ]);
+        // A newer search was sent while this one was on its way
+        if (fetchId !== latestFetch.current) return;
         setData({
           orders: inventoryRes.data.data,
           pagination: inventoryRes.data.Pagination
@@ -179,8 +184,14 @@ const InventoryManagement = ({ setAuth , onInventoryChange,  }) => {
       }
     };
   useEffect(() => {
-    fetchData();
-  }, []);
+    const timer = setTimeout(() => setDebouncedSearch(searchTerm.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [searchTerm]);
+
+  // First load, and back to page 1 whenever the search or category changes.
+  useEffect(() => {
+    fetchData(1, data.pagination?.limit);
+  }, [debouncedSearch, selectedCategory]);
 
   const resetForm = () => {
     setformdata({
@@ -345,13 +356,13 @@ const InventoryManagement = ({ setAuth , onInventoryChange,  }) => {
     }
   };
 
-  // Every item in the department: the table only holds the current page
-  const loadAllStock = async () => {
+  // Every item in the department matching the filters: the table only holds the current page
+  const loadAllStock = async (filters) => {
     const API_URL = `${process.env.REACT_APP_API_URL}/api`;
     const all = [];
     for (let page = 1; page <= PRINT_MAX_PAGES; page += 1) {
       const res = await axios.get(`${API_URL}/inventory/${user.Department}`, {
-        params: { page, limit: PRINT_PAGE_SIZE },
+        params: { page, limit: PRINT_PAGE_SIZE, ...filters },
         withCredentials: true,
       });
       const batch = res.data?.data || [];
@@ -373,12 +384,14 @@ const InventoryManagement = ({ setAuth , onInventoryChange,  }) => {
     setPrinting(true);
     setError("");
     try {
-      const all = await loadAllStock();
+      // What is in the search box now, even if the table hasn't caught up yet
+      const search = (searchTerm || '').trim();
+      const items = await loadAllStock(listFilters(search, selectedCategory));
       await writeStockReport(win, {
-        items: all.filter(item => matchesFilters(item, searchTerm, selectedCategory)),
+        items,
         department: user?.Department,
         category: selectedCategory,
-        search: (searchTerm || '').trim(),
+        search,
         printedBy: user?.name,
       });
     } catch (err) {
@@ -390,8 +403,8 @@ const InventoryManagement = ({ setAuth , onInventoryChange,  }) => {
     }
   };
 
-  const filteredItems = inventoryItems
-    .filter(item => matchesFilters(item, searchTerm, selectedCategory))
+  // The server has already applied the search and category.
+  const filteredItems = [...inventoryItems]
     .sort((a, b) => {
       const aVal = a?.[sortConfig.key];
       const bVal = b?.[sortConfig.key];
@@ -497,14 +510,16 @@ const InventoryManagement = ({ setAuth , onInventoryChange,  }) => {
             <div>
               <CategorySelect user={user} categories={categories} searchTerm={searchTerm}
               setSearchTerm={setSearchTerm} selectedCategory={selectedCategory} setSelectedCategory={setSelectedCategory}
-              
+              placeholder="Search by name, SKU or category..."
               />
             </div>
 
             {loading ? (
               <div className="text-center py-8">Loading inventory...</div>
             ) : filteredItems.length === 0 ? (
-              <div className="text-center py-8 text-gray-500">No items found</div>
+              <div className="text-center py-8 text-gray-500">
+                {debouncedSearch || selectedCategory !== 'All' ? 'No items match your search' : 'No items found'}
+              </div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="min-w-full divide-y divide-gray-200">

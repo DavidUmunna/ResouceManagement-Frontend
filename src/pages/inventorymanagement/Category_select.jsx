@@ -2,15 +2,15 @@ import { canSeeAllCategories, categoriesFor } from './categoryAccess';
 
 
 
-function CategorySelect({ user, categories,selectedCategory, setSearchTerm, searchTerm,setSelectedCategory, className = 'mb-4' }) {
+function CategorySelect({ user, categories,selectedCategory, setSearchTerm, searchTerm,setSelectedCategory, className = 'mb-4', placeholder = 'Search items...' }) {
   const filteredCategories = categoriesFor(user, categories);
 
   return (
      <div className={`${className} flex flex-col md:flex-row gap-4`}>
               <input
-                type="text"
+                type="search"
                 aria-label="Search"
-                placeholder="Search items..."
+                placeholder={placeholder}
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 className="p-2 border rounded flex-grow"
