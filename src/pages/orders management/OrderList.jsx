@@ -35,6 +35,7 @@ import EditOrderModal from "./EditOrderModal";
 import { DeleteConfirmationModal } from "../../components/DeleteConfirmationModal";
 import { PAYMENT_ROLES, PAYMENT_DEPTS, isSuperAdmin } from "../../constants/roles";
 import { currencySymbol, DEFAULT_CURRENCY, formatMoney, orderAmount, orderNairaRate } from "../../constants/currency";
+import FileName from "../../components/FileName";
 
 // Relative time, e.g. "just now", "3 hours ago", "2 days ago"
 const timeAgo = (dateStr) => {
@@ -738,27 +739,26 @@ const OrderList = ({orders, isListLoading = false, setOrders, selectedOrderId,se
         )}
       </div>
 
-      <div className="flex items-center gap-2">
-        <span className="font-medium text-gray-600">Files:</span>
-        {order.filenames?.length > 0 ? (
-          order.filenames.map((filename, index) => (
-           
-
-            <button
-              key={index}
-              onClick={(e) => handleFileDownload(order.fileRefs,filename,order._id)}
-              className="flex items-center text-blue-600 hover:text-blue-800"
+      <div className="flex items-start gap-2">
+        <span className="font-medium text-gray-600 flex-shrink-0">Files:</span>
+        <div className="flex flex-wrap gap-x-3 gap-y-1 min-w-0 flex-1">
+          {order.filenames?.length > 0 ? (
+            order.filenames.map((filename, index) => (
+              <button
+                key={index}
+                onClick={(e) => handleFileDownload(order.fileRefs,filename,order._id)}
+                className="flex items-center min-w-0 max-w-full text-blue-600 hover:text-blue-800"
               >
-              <FaFilePdf className="mr-1" /> {filename}
-            </button>
-           
-            
-          ))
-        ) : (
-          <span className="text-gray-500 flex items-center">
-            <FaFile className="mr-1" /> No files attached
-          </span>
-        )}
+                <FaFilePdf className="mr-1 flex-shrink-0" />
+                <FileName name={filename} />
+              </button>
+            ))
+          ) : (
+            <span className="text-gray-500 flex items-center">
+              <FaFile className="mr-1" /> No files attached
+            </span>
+          )}
+        </div>
       </div>
       {order.payment?.status === 'paid' && (
         <div className="flex items-center gap-2">

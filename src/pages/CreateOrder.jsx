@@ -9,6 +9,7 @@ import { useUser } from "../components/usercontext";
 import FollowUpCreatePanel from "./FollowUpCreatePanel";
 import { FiInfo } from "react-icons/fi";
 import { CURRENCIES, DEFAULT_CURRENCY, currencySymbol } from "../constants/currency";
+import FileName from "../components/FileName";
 
 const containerVariants = {
   hidden: { opacity: 0, y: 20 },
@@ -564,11 +565,13 @@ const CreateOrder = () => {
                     <p className="text-sm mt-2">Click or drag files here (not more than 16mb)</p>
                   </div>
                 ) : (
-                  <div className="flex flex-wrap gap-2 mt-2">
+                  <div className="flex flex-wrap gap-2 mt-2 w-full">
                     {files.map((file, index) => (
-                      <span key={index} className="bg-gray-200 text-gray-800 px-3 py-1 rounded-lg text-sm">
-                        {file.name}
-                      </span>
+                      <FileName
+                        key={index}
+                        name={file.name}
+                        className="max-w-full bg-gray-200 text-gray-800 px-3 py-1 rounded-lg text-sm"
+                      />
                     ))}
                   </div>
                 )}
